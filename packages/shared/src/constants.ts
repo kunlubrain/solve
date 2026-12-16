@@ -13,8 +13,23 @@ export const APP_CONFIG = {
   SESSION_TTL_HOURS: 168, // 7 days
   MAX_ATTACHMENT_BYTES: 25 * 1024 * 1024, // 25MB
   MAX_DELIVERABLE_ZIP_BYTES: 100 * 1024 * 1024, // 100MB
+  MAX_ZIP_UNCOMPRESSED_BYTES: 500 * 1024 * 1024, // 500MB anti-zip-bomb limit
+  MAX_ZIP_ENTRIES: 10_000,
+  MAX_ZIP_COMPRESSION_RATIO: 100,
   MIN_PROJECT_REWARD_DOLLARS: 1000, // Strictly > 1000 USD
 } as const;
+
+export const BLOCKED_ZIP_EXTENSIONS = [
+  '.exe',
+  '.bat',
+  '.cmd',
+  '.scr',
+  '.msi',
+  '.dll',
+  '.vbs',
+  '.ps1',
+  '.com',
+] as const;
 
 export const PROJECT_VISIBILITIES = {
   MEMBERS_ONLY: 'members_only',

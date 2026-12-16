@@ -834,12 +834,14 @@ describe('SolveMarket full-stack API flows', () => {
     });
     expect(badUpload.status).toBe(400);
 
-    // Valid .zip magic bytes accepted
+    // Valid empty .zip (22-byte EOCD PK\x05\x06) accepted
+    const emptyZip = new Uint8Array(22);
+    emptyZip.set([0x50, 0x4b, 0x05, 0x06], 0);
     const goodForm = new FormData();
     goodForm.append('purpose', 'deliverable_zip');
     goodForm.append(
       'file',
-      new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x00])], 'real.zip', {
+      new File([emptyZip], 'real.zip', {
         type: 'application/zip',
       }),
     );

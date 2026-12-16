@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { APP_CONFIG, ERROR_CODES } from '@solve/shared';
 import { generateId } from '../lib/crypto.js';
+import { inspectZipArchive } from '../lib/zipInspect.js';
 import { requireAuth } from '../middleware/auth.js';
 import type { AppEnv } from '../types.js';
 
@@ -45,11 +46,20 @@ storageRoutes.post('/storage/upload', requireAuth, async (c) => {
       400,
     );
   }
-  if (isZipUpload && !hasZipMagicBytes(buffer)) {
-    return c.json(
-      { error: { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid .zip archive (bad magic bytes)' } },
-      400,
-    );
+  if (isZipUpload) {
+    if (!hasZipMagicBytes(buffer)) {
+      return c.json(
+        { error: { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid .zip archive (bad magic bytes)' } },
+        400,
+      );
+    }
+    const inspection = inspectZipArchive(buffer);
+    if (!inspection.valid) {
+      return c.json(
+        { error: { code: ERROR_CODES.VALIDATION_ERROR, message: inspection.reason ?? 'Unsafe .zip archive' } },
+        400,
+      );
+    }
   }
 
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');

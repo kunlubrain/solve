@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { USER_ROLES } from '@solve/shared';
 import { useAuth } from '../context/AuthContext';
-import { apiRequest } from '../lib/api';
+import { apiRequest, IS_MOCK_API } from '../lib/api';
+import { DEMO_ACCOUNTS } from '../lib/mockApi';
 
 export function AuthPage() {
   const { login, register } = useAuth();
@@ -199,6 +200,38 @@ export function AuthPage() {
             </button>
           )}
         </form>
+
+        {IS_MOCK_API && (
+          <div className="border-t border-slate-200 pt-4 space-y-2.5">
+            <div className="text-xs font-semibold uppercase tracking-wider text-ink-muted text-center">
+              Quick Demo Sign-In (Mock Mode)
+            </div>
+            <div className="grid gap-2">
+              {DEMO_ACCOUNTS.map((acc) => (
+                <button
+                  key={acc.email}
+                  type="button"
+                  onClick={async () => {
+                    setError(null);
+                    setSubmitting(true);
+                    try {
+                      await login(acc.email, acc.password);
+                      navigate('/open-projects');
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : 'Login failed');
+                    } finally {
+                      setSubmitting(false);
+                    }
+                  }}
+                  className="btn-secondary w-full justify-between text-xs"
+                >
+                  <span className="font-semibold text-ink">{acc.label}</span>
+                  <span className="font-mono text-ink-muted">{acc.email}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

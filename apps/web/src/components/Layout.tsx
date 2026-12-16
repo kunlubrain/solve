@@ -3,7 +3,8 @@ import { Link, Outlet, useLocation } from 'react-router-dom';
 import { Bell, Briefcase, Coins, Layers, LogOut, Plus, Trophy, User } from 'lucide-react';
 import { formatCurrencyCents } from '@solve/shared';
 import { useAuth } from '../context/AuthContext';
-import { apiRequest } from '../lib/api';
+import { apiRequest, IS_MOCK_API } from '../lib/api';
+import { resetMockStore } from '../lib/mockApi';
 
 interface NotificationItem {
   id: string;
@@ -184,6 +185,24 @@ export function Layout() {
           </div>
         </div>
       </header>
+
+      {IS_MOCK_API && (
+        <div className="border-b border-brand-200 bg-brand-50 px-4 py-1.5 text-center text-xs text-brand-800 flex items-center justify-center gap-3">
+          <span>
+            <strong>Standalone Mock Mode</strong> — running with local in-browser demo data.
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              resetMockStore();
+              window.location.reload();
+            }}
+            className="font-semibold underline hover:text-brand-600"
+          >
+            Reset Mock Data
+          </button>
+        </div>
+      )}
 
       {user && !user.emailVerified && (
         <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-center text-xs text-amber-900">

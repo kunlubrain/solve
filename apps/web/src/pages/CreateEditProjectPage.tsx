@@ -3,8 +3,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Globe, Lock, Paperclip, Send, Save, Trash2 } from 'lucide-react';
 import {
   APP_CONFIG,
+  DEFAULT_PROJECT_CATEGORY,
   getProjectClassInfo,
   PROJECT_VISIBILITIES,
+  SKILL_CATEGORIES,
 } from '@solve/shared';
 import { apiRequest, uploadFile } from '../lib/api';
 
@@ -25,6 +27,7 @@ export function CreateEditProjectPage() {
   const [acceptanceCriteria, setAcceptanceCriteria] = useState('');
   const [rewardAmountDollars, setRewardAmountDollars] = useState('2500');
   const [visibility, setVisibility] = useState<string>(PROJECT_VISIBILITIES.MEMBERS_ONLY);
+  const [category, setCategory] = useState<string>(DEFAULT_PROJECT_CATEGORY);
   const [submissionDeadline, setSubmissionDeadline] = useState('');
   const [hasEvalScript, setHasEvalScript] = useState(false);
   const [evalDescription, setEvalDescription] = useState('');
@@ -86,6 +89,7 @@ export function CreateEditProjectPage() {
       acceptanceCriteria,
       rewardAmountDollars: Number(rewardAmountDollars),
       visibility,
+      category,
       submissionDeadline: submissionDeadline ? new Date(submissionDeadline).toISOString() : null,
       hasEvalScript,
       evalDescription: evalDescription || null,
@@ -167,6 +171,21 @@ export function CreateEditProjectPage() {
             placeholder="e.g. Build Real-Time Telemetry Anomaly Detector & Dashboard"
             className="input-field"
           />
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium text-ink-secondary">Category</label>
+          <select
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className="input-field"
+          >
+            {SKILL_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div>

@@ -8,6 +8,7 @@ export interface UserProfile {
   displayName: string;
   role: string;
   bio: string | null;
+  skills: string[];
   virtualBalanceCents: number;
   disputesCount: number;
   createdAt: string;

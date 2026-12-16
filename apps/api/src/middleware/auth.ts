@@ -32,6 +32,7 @@ export const authMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
       displayName: users.displayName,
       role: users.role,
       bio: users.bio,
+      skillsJson: users.skillsJson,
       virtualBalanceCents: users.virtualBalanceCents,
       disputesCount: users.disputesCount,
       createdAt: users.createdAt,
@@ -41,7 +42,24 @@ export const authMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
     .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, nowIso)))
     .limit(1);
 
-  c.set('user', rows[0] ?? null);
+  const row = rows[0];
+  c.set(
+    'user',
+    row
+      ? {
+          id: row.id,
+          email: row.email,
+          emailVerified: row.emailVerified,
+          displayName: row.displayName,
+          role: row.role,
+          bio: row.bio,
+          skills: JSON.parse(row.skillsJson || '[]'),
+          virtualBalanceCents: row.virtualBalanceCents,
+          disputesCount: row.disputesCount,
+          createdAt: row.createdAt,
+        }
+      : null,
+  );
   await next();
 };
 

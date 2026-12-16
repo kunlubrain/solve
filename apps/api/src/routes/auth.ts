@@ -69,6 +69,7 @@ authRoutes.post('/register', async (c) => {
     displayName: parsed.data.displayName.trim(),
     role: parsed.data.role,
     bio: parsed.data.bio ?? null,
+    skillsJson: '[]',
     virtualBalanceCents: 0,
     disputesCount: 0,
     createdAt: now,
@@ -102,6 +103,7 @@ authRoutes.post('/register', async (c) => {
         displayName: parsed.data.displayName.trim(),
         role: parsed.data.role,
         bio: parsed.data.bio ?? null,
+        skills: [],
         virtualBalanceCents: 0,
         disputesCount: 0,
         createdAt: now,
@@ -159,6 +161,7 @@ authRoutes.post('/login', async (c) => {
       displayName: user.displayName,
       role: user.role,
       bio: user.bio,
+      skills: JSON.parse(user.skillsJson || '[]'),
       virtualBalanceCents: user.virtualBalanceCents,
       disputesCount: user.disputesCount,
       createdAt: user.createdAt,
@@ -354,6 +357,8 @@ authRoutes.patch('/profile', requireAuth, async (c) => {
     .set({
       displayName: parsed.data.displayName?.trim() ?? user.displayName,
       bio: parsed.data.bio !== undefined ? parsed.data.bio : user.bio,
+      skillsJson:
+        parsed.data.skills !== undefined ? JSON.stringify(parsed.data.skills) : JSON.stringify(user.skills),
     })
     .where(eq(users.id, user.id));
 
@@ -361,9 +366,11 @@ authRoutes.patch('/profile', requireAuth, async (c) => {
     .select({
       id: users.id,
       email: users.email,
+      emailVerified: users.emailVerified,
       displayName: users.displayName,
       role: users.role,
       bio: users.bio,
+      skillsJson: users.skillsJson,
       virtualBalanceCents: users.virtualBalanceCents,
       disputesCount: users.disputesCount,
       createdAt: users.createdAt,
@@ -372,7 +379,21 @@ authRoutes.patch('/profile', requireAuth, async (c) => {
     .where(eq(users.id, user.id))
     .limit(1);
 
-  return c.json({ user: updated[0] });
+  const row = updated[0]!;
+  return c.json({
+    user: {
+      id: row.id,
+      email: row.email,
+      emailVerified: row.emailVerified,
+      displayName: row.displayName,
+      role: row.role,
+      bio: row.bio,
+      skills: JSON.parse(row.skillsJson || '[]'),
+      virtualBalanceCents: row.virtualBalanceCents,
+      disputesCount: row.disputesCount,
+      createdAt: row.createdAt,
+    },
+  });
 });
 
 authRoutes.get('/profile/summary', requireAuth, async (c) => {

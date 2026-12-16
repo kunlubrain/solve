@@ -46,6 +46,20 @@ export const IDENTITY_LEAK_RULES: { label: string; pattern: RegExp }[] = [
   },
 ];
 
+export const SKILL_CATEGORIES = [
+  'AI / ML',
+  'Full-Stack Web',
+  'Data Engineering',
+  'Data Labeling',
+  'Systems / Rust / C++',
+  'DevOps / Cloud',
+  'Mobile',
+  'UI / UX Design',
+  'Security / Audits',
+] as const;
+
+export const DEFAULT_PROJECT_CATEGORY = 'Full-Stack Web';
+
 export const PROJECT_VISIBILITIES = {
   MEMBERS_ONLY: 'members_only',
   PUBLIC: 'public',

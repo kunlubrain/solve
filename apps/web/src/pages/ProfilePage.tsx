@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, Briefcase, Trophy } from 'lucide-react';
-import { formatCurrencyCents } from '@solve/shared';
+import { formatCurrencyCents, SKILL_CATEGORIES } from '@solve/shared';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
 
@@ -27,6 +27,7 @@ export function ProfilePage() {
   const [summary, setSummary] = useState<ProfileSummary | null>(null);
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
   const [bio, setBio] = useState(user?.bio ?? '');
+  const [skills, setSkills] = useState<string[]>(user?.skills ?? []);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -37,15 +38,22 @@ export function ProfilePage() {
     if (user) {
       setDisplayName(user.displayName);
       setBio(user.bio ?? '');
+      setSkills(user.skills ?? []);
     }
   }, [user]);
+
+  const toggleSkill = (skill: string) => {
+    setSkills((prev) =>
+      prev.includes(skill) ? prev.filter((s) => s !== skill) : [...prev, skill],
+    );
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaved(false);
     await apiRequest('/auth/profile', {
       method: 'PATCH',
-      body: JSON.stringify({ displayName, bio: bio || null }),
+      body: JSON.stringify({ displayName, bio: bio || null, skills }),
     });
     await refreshUser();
     setSaved(true);
@@ -172,6 +180,31 @@ export function ProfilePage() {
             onChange={(e) => setBio(e.target.value)}
             className="input-field"
           />
+        </div>
+        <div>
+          <label className="mb-2 block text-xs font-medium text-ink-secondary">
+            Seller / Bidder Skill Set
+          </label>
+          <div className="flex flex-wrap gap-2">
+            {SKILL_CATEGORIES.map((skill) => {
+              const selected = skills.includes(skill);
+              return (
+                <button
+                  key={skill}
+                  type="button"
+                  onClick={() => toggleSkill(skill)}
+                  className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                    selected
+                      ? 'border-brand-600 bg-brand-50 text-brand-700'
+                      : 'border-slate-200 bg-white text-ink-secondary hover:bg-slate-50'
+                  }`}
+                >
+                  {selected ? '✓ ' : '+ '}
+                  {skill}
+                </button>
+              );
+            })}
+          </div>
         </div>
         <button type="submit" className="btn-primary">
           Save Profile

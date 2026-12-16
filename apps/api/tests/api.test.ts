@@ -25,6 +25,7 @@ function createTestDb(): AppDatabase {
       display_name TEXT NOT NULL,
       role TEXT NOT NULL,
       bio TEXT,
+      skills_json TEXT NOT NULL DEFAULT '[]',
       virtual_balance_cents INTEGER NOT NULL DEFAULT 0,
       disputes_count INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
@@ -46,6 +47,7 @@ function createTestDb(): AppDatabase {
       currency TEXT NOT NULL,
       status TEXT NOT NULL,
       visibility TEXT NOT NULL DEFAULT 'members_only',
+      category TEXT NOT NULL DEFAULT 'Full-Stack Web',
       submission_deadline TEXT,
       eval_description TEXT,
       has_eval_script INTEGER NOT NULL DEFAULT 0,

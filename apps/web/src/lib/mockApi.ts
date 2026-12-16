@@ -28,6 +28,7 @@ interface MockUser {
   displayName: string;
   role: string;
   bio: string | null;
+  skills?: string[];
   virtualBalanceCents: number;
   disputesCount: number;
   createdAt: string;
@@ -50,6 +51,7 @@ interface MockProject {
   currency: string;
   status: string;
   visibility: string;
+  category?: string;
   submissionDeadline: string | null;
   evalDescription: string | null;
   hasEvalScript: boolean;
@@ -513,6 +515,7 @@ function sanitizeUser(u: MockUser) {
     displayName: u.displayName,
     role: u.role,
     bio: u.bio,
+    skills: u.skills ?? [],
     virtualBalanceCents: u.virtualBalanceCents,
     disputesCount: u.disputesCount,
     createdAt: u.createdAt,
@@ -698,6 +701,7 @@ export async function mockApiRequest<T>(
     if (!user) throw new Error('Authentication required');
     if (body.displayName) user.displayName = String(body.displayName).trim();
     if (body.bio !== undefined) user.bio = body.bio;
+    if (body.skills !== undefined) user.skills = body.skills;
     saveStore(store);
     return { user: sanitizeUser(user) } as T;
   }
@@ -780,6 +784,7 @@ export async function mockApiRequest<T>(
   if (pathname === '/projects' && method === 'GET') {
     const q = (searchParams.get('q') ?? '').trim().toLowerCase();
     const classFilter = searchParams.get('projectClass') ?? 'all';
+    const categoryFilter = searchParams.get('category') ?? 'all';
     const items = store.projects
       .filter((p) => p.status === PROJECT_STATUSES.OPEN)
       .filter((p) => (user ? true : p.visibility === PROJECT_VISIBILITIES.PUBLIC))
@@ -793,6 +798,7 @@ export async function mockApiRequest<T>(
           currency: p.currency,
           status: p.status,
           visibility: p.visibility,
+          category: p.category ?? 'Full-Stack Web',
           projectClass: classInfo.projectClass,
           classEmoji: classInfo.emoji,
           classLabel: classInfo.label,
@@ -804,6 +810,7 @@ export async function mockApiRequest<T>(
         };
       })
       .filter((p) => (classFilter === 'all' ? true : p.projectClass === classFilter))
+      .filter((p) => (categoryFilter === 'all' ? true : p.category === categoryFilter))
       .filter((p) =>
         !q ? true : p.title.toLowerCase().includes(q) || p.description.toLowerCase().includes(q),
       );
@@ -865,6 +872,7 @@ export async function mockApiRequest<T>(
       currency: APP_CONFIG.DEFAULT_CURRENCY,
       status: PROJECT_STATUSES.DRAFT,
       visibility: body.visibility ?? PROJECT_VISIBILITIES.MEMBERS_ONLY,
+      category: body.category ?? 'Full-Stack Web',
       submissionDeadline: body.submissionDeadline ?? null,
       evalDescription: body.evalDescription ?? null,
       hasEvalScript: Boolean(body.hasEvalScript),

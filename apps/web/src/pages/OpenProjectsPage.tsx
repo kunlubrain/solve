@@ -6,6 +6,7 @@ import {
   PROJECT_CLASS_EMOJI,
   PROJECT_CLASS_THRESHOLDS,
   PROJECT_VISIBILITIES,
+  SKILL_CATEGORIES,
 } from '@solve/shared';
 import { apiRequest } from '../lib/api';
 
@@ -15,6 +16,7 @@ interface OpenProjectRow {
   rewardAmountCents: number;
   currency: string;
   visibility: string;
+  category: string;
   projectClass: string;
   classEmoji: string;
   classLabel: string;
@@ -26,14 +28,16 @@ export function OpenProjectsPage() {
   const [projects, setProjects] = useState<OpenProjectRow[]>([]);
   const [query, setQuery] = useState('');
   const [classFilter, setClassFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
   const [loading, setLoading] = useState(true);
 
-  const load = async (q: string, pClass: string) => {
+  const load = async (q: string, pClass: string, cat: string) => {
     setLoading(true);
     try {
       const params = new URLSearchParams();
       if (q) params.set('q', q);
       if (pClass !== 'all') params.set('projectClass', pClass);
+      if (cat !== 'all') params.set('category', cat);
       const qs = params.toString() ? `?${params.toString()}` : '';
       const res = await apiRequest<{ projects: OpenProjectRow[] }>(`/projects${qs}`);
       setProjects(res.projects);
@@ -43,12 +47,12 @@ export function OpenProjectsPage() {
   };
 
   useEffect(() => {
-    void load('', classFilter);
-  }, [classFilter]);
+    void load('', classFilter, categoryFilter);
+  }, [classFilter, categoryFilter]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    void load(query, classFilter);
+    void load(query, classFilter, categoryFilter);
   };
 
   return (
@@ -104,6 +108,19 @@ export function OpenProjectsPage() {
             <span>{tier.label}</span>
           </button>
         ))}
+
+        <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          className="input-field w-auto text-xs py-1.5"
+        >
+          <option value="all">All Categories</option>
+          {SKILL_CATEGORIES.map((cat) => (
+            <option key={cat} value={cat}>
+              {cat}
+            </option>
+          ))}
+        </select>
       </div>
 
       {loading ? (
@@ -141,6 +158,11 @@ export function OpenProjectsPage() {
                     <Link to={`/projects/${p.id}`} className="hover:text-brand-600 hover:underline">
                       {p.title}
                     </Link>
+                    <div className="mt-1">
+                      <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
+                        {p.category}
+                      </span>
+                    </div>
                   </td>
                   <td className="px-5 py-4 font-mono font-semibold text-emerald-700 whitespace-nowrap">
                     {formatCurrencyCents(p.rewardAmountCents, p.currency)}

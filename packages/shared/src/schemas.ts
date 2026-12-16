@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   APP_CONFIG,
   BID_DEMO_TYPES,
+  DEFAULT_PROJECT_CATEGORY,
   DELIVERY_METHODS,
   EXPERT_VERDICTS,
   PROJECT_VISIBILITIES,
@@ -55,6 +56,7 @@ export const createProjectSchema = z.object({
     .enum([PROJECT_VISIBILITIES.MEMBERS_ONLY, PROJECT_VISIBILITIES.PUBLIC])
     .optional()
     .default(PROJECT_VISIBILITIES.MEMBERS_ONLY),
+  category: z.string().min(2).max(80).optional().default(DEFAULT_PROJECT_CATEGORY),
   submissionDeadline: z.string().datetime().optional().nullable(),
   evalDescription: z.string().max(5000).optional().nullable(),
   hasEvalScript: z.boolean().optional().default(false),
@@ -142,4 +144,5 @@ export const cashoutSchema = z.object({
 export const updateProfileSchema = z.object({
   displayName: z.string().min(2).max(80).optional(),
   bio: z.string().max(1000).optional().nullable(),
+  skills: z.array(z.string().min(1).max(60)).max(15).optional(),
 });

@@ -51,10 +51,14 @@ projectRoutes.get('/projects', async (c) => {
   const user = c.get('user');
   const query = (c.req.query('q') ?? '').trim().toLowerCase();
   const classFilter = c.req.query('projectClass') ?? 'all';
+  const categoryFilter = c.req.query('category') ?? 'all';
 
   const conditions = [eq(projects.status, PROJECT_STATUSES.OPEN)];
   if (!user) {
     conditions.push(eq(projects.visibility, PROJECT_VISIBILITIES.PUBLIC));
+  }
+  if (categoryFilter !== 'all') {
+    conditions.push(eq(projects.category, categoryFilter));
   }
 
   const rows = await db
@@ -84,6 +88,7 @@ projectRoutes.get('/projects', async (c) => {
         currency: p.currency,
         status: p.status,
         visibility: p.visibility,
+        category: p.category,
         projectClass: classInfo.projectClass,
         classEmoji: classInfo.emoji,
         classLabel: classInfo.label,
@@ -221,6 +226,7 @@ projectRoutes.post('/projects', requireAuth, requireVerifiedEmail, async (c) => 
     currency: APP_CONFIG.DEFAULT_CURRENCY,
     status: PROJECT_STATUSES.DRAFT,
     visibility: parsed.data.visibility ?? PROJECT_VISIBILITIES.MEMBERS_ONLY,
+    category: parsed.data.category,
     submissionDeadline: parsed.data.submissionDeadline ?? null,
     evalDescription: parsed.data.evalDescription ?? null,
     hasEvalScript: parsed.data.hasEvalScript ?? false,
@@ -392,6 +398,8 @@ projectRoutes.patch('/projects/:id', requireAuth, async (c) => {
           : project.rewardAmountCents,
       visibility:
         parsed.data.visibility !== undefined ? parsed.data.visibility : project.visibility,
+      category:
+        parsed.data.category !== undefined ? parsed.data.category : project.category,
       submissionDeadline:
         parsed.data.submissionDeadline !== undefined
           ? parsed.data.submissionDeadline

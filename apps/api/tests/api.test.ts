@@ -751,6 +751,19 @@ describe('SolveMarket full-stack API flows', () => {
     const seoHtml = await seoRes.text();
     expect(seoHtml).toContain('application/ld+json');
     expect(seoHtml).toContain('Public Diamond CFB');
+
+    // Edge crawler routing on /projects/:id
+    const botPublicRes = await app.request(`/projects/${pubProj.id}`, {
+      headers: { 'User-Agent': 'Googlebot/2.1 (+http://www.google.com/bot.html)' },
+    });
+    expect(botPublicRes.status).toBe(200);
+    expect(await botPublicRes.text()).toContain('Public Diamond CFB');
+
+    const botPrivRes = await app.request(`/projects/${privProj.id}`, {
+      headers: { 'User-Agent': 'Googlebot/2.1' },
+    });
+    expect(botPrivRes.status).toBe(404);
+    expect(await botPrivRes.text()).toContain('noindex');
   });
 
   it('enforces 1 active bid per bidder, edit/withdraw, zip magic bytes, and password reset', async () => {

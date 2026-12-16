@@ -27,6 +27,14 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
+const CRAWLER_UA_PATTERN =
+  /googlebot|bingbot|slurp|duckduckbot|baiduspider|yandexbot|twitterbot|linkedinbot|slackbot|discordbot|facebookexternalhit|whatsapp/i;
+
+export function isSearchCrawler(userAgent: string | undefined): boolean {
+  if (!userAgent) return false;
+  return CRAWLER_UA_PATTERN.test(userAgent);
+}
+
 export const seoRoutes = new Hono<AppEnv>();
 
 seoRoutes.get('/robots.txt', (c) => {
@@ -80,11 +88,11 @@ seoRoutes.get('/sitemap.xml', async (c) => {
   });
 });
 
-seoRoutes.get('/seo/projects/:id', async (c) => {
-  const id = c.req.param('id');
-  const db = c.get('db');
-  const config = c.get('config');
-
+async function renderProjectSeoHtml(
+  db: AppEnv['Variables']['db'],
+  appOrigin: string,
+  id: string,
+) {
   const rows = await db
     .select()
     .from(projects)
@@ -99,15 +107,15 @@ seoRoutes.get('/seo/projects/:id', async (c) => {
 
   const project = rows[0];
   if (!project) {
-    return c.html(
-      '<!doctype html><html><head><meta name="robots" content="noindex, nofollow" /></head><body>Not found</body></html>',
-      404,
-    );
+    return {
+      status: 404 as const,
+      html: '<!doctype html><html><head><meta name="robots" content="noindex, nofollow" /></head><body>Not found</body></html>',
+    };
   }
 
   const classInfo = getProjectClassInfo(project.rewardAmountCents);
   const priceText = formatCurrencyCents(project.rewardAmountCents, project.currency);
-  const pageUrl = `${config.appOrigin}/projects/${project.id}`;
+  const pageUrl = `${appOrigin}/projects/${project.id}`;
   const snippet = project.description.slice(0, 160);
 
   const jsonLd = JSON.stringify({
@@ -129,7 +137,7 @@ seoRoutes.get('/seo/projects/:id', async (c) => {
     hiringOrganization: {
       '@type': 'Organization',
       name: APP_CONFIG.APP_NAME,
-      sameAs: config.appOrigin,
+      sameAs: appOrigin,
     },
     url: pageUrl,
   });
@@ -158,5 +166,28 @@ seoRoutes.get('/seo/projects/:id', async (c) => {
 </body>
 </html>`;
 
-  return c.html(html);
+  return { status: 200 as const, html };
+}
+
+seoRoutes.get('/seo/projects/:id', async (c) => {
+  const result = await renderProjectSeoHtml(
+    c.get('db'),
+    c.get('config').appOrigin,
+    c.req.param('id'),
+  );
+  return c.html(result.html, result.status);
+});
+
+// Edge crawler routing: serve SSR SEO HTML when bots hit /projects/:id directly
+seoRoutes.get('/projects/:id', async (c, next) => {
+  if (!isSearchCrawler(c.req.header('User-Agent'))) {
+    await next();
+    return;
+  }
+  const result = await renderProjectSeoHtml(
+    c.get('db'),
+    c.get('config').appOrigin,
+    c.req.param('id'),
+  );
+  return c.html(result.html, result.status);
 });

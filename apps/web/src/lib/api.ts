@@ -35,7 +35,7 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
   return data as T;
 }
 
-export async function uploadFile(file: File): Promise<{
+export async function uploadFile(file: File, purpose?: string): Promise<{
   key: string;
   filename: string;
   contentType: string;
@@ -43,6 +43,9 @@ export async function uploadFile(file: File): Promise<{
 }> {
   const form = new FormData();
   form.append('file', file);
+  if (purpose) {
+    form.append('purpose', purpose);
+  }
   return apiRequest('/storage/upload', {
     method: 'POST',
     body: form,

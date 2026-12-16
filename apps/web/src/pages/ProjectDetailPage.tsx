@@ -77,6 +77,7 @@ interface ProjectDetailResponse {
     currency: string;
     status: string;
     visibility: string;
+    submissionDeadline: string | null;
     projectClass: string;
     classEmoji: string;
     classLabel: string;
@@ -122,12 +123,17 @@ export function ProjectDetailPage() {
   // Comment state
   const [commentBody, setCommentBody] = useState('');
 
-  // Deliverable submission state
-  const [deliveryMethod, setDeliveryMethod] = useState<string>(DELIVERY_METHODS.ZIP_UPLOAD);
+  // Deliverable submission state (zip-only)
   const [packageFile, setPackageFile] = useState<Attachment | null>(null);
-  const [gitRepoUrl, setGitRepoUrl] = useState('');
-  const [gitCommitRef, setGitCommitRef] = useState('main');
   const [deliveryNotes, setDeliveryNotes] = useState('');
+
+  // Edit existing bid state
+  const [editingBidId, setEditingBidId] = useState<string | null>(null);
+  const [editLiveUrl, setEditLiveUrl] = useState('');
+  const [editSummary, setEditSummary] = useState('');
+
+  // External link safety warning
+  const [pendingExternalUrl, setPendingExternalUrl] = useState<string | null>(null);
 
   // Null acceptance tipping modal state
   const [showNullModal, setShowNullModal] = useState(false);
@@ -144,9 +150,6 @@ export function ProjectDetailPage() {
     try {
       const res = await apiRequest<ProjectDetailResponse>(`/projects/${id}`);
       setData(res);
-      if (res.project.targetGitRepo) {
-        setGitRepoUrl(res.project.targetGitRepo);
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load project');
     } finally {
@@ -268,29 +271,67 @@ export function ProjectDetailPage() {
   const handleZipUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const uploaded = await uploadFile(file);
-    setPackageFile(uploaded);
+    setError(null);
+    try {
+      const uploaded = await uploadFile(file, 'deliverable_zip');
+      setPackageFile(uploaded);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid zip upload');
+    }
   };
 
   const handleDeliverableSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!id) return;
+    if (!id || !packageFile) {
+      setError('Please upload a valid .zip deliverable package.');
+      return;
+    }
     try {
       await apiRequest(`/projects/${id}/deliverable`, {
         method: 'POST',
         body: JSON.stringify({
-          deliveryMethod,
-          packageKey: packageFile?.key ?? null,
-          packageFilename: packageFile?.filename ?? null,
-          gitRepoUrl: gitRepoUrl || null,
-          gitCommitRef: gitCommitRef || null,
+          deliveryMethod: DELIVERY_METHODS.ZIP_UPLOAD,
+          packageKey: packageFile.key,
+          packageFilename: packageFile.filename,
           notes: deliveryNotes || null,
         }),
       });
-      setActionMsg('Full deliverable submitted! 48-hour confirmation window started.');
+      setActionMsg('Full .zip deliverable submitted! 48-hour confirmation window started.');
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to submit deliverable');
+    }
+  };
+
+  const handleEditBidSubmit = async (e: React.FormEvent, bidId: string) => {
+    e.preventDefault();
+    if (!id) return;
+    setError(null);
+    try {
+      await apiRequest(`/projects/${id}/bids/${bidId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          liveUrl: editLiveUrl || null,
+          summary: editSummary,
+        }),
+      });
+      setEditingBidId(null);
+      setActionMsg('Your bid was updated.');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update bid');
+    }
+  };
+
+  const handleWithdrawBid = async (bidId: string) => {
+    if (!id || !window.confirm('Withdraw your bid from this project?')) return;
+    setError(null);
+    try {
+      await apiRequest(`/projects/${id}/bids/${bidId}`, { method: 'DELETE' });
+      setActionMsg('Your bid was withdrawn.');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to withdraw bid');
     }
   };
 
@@ -350,6 +391,10 @@ export function ProjectDetailPage() {
   if (!data) return null;
 
   const { project, procurerStats, bids, comments, deliverable, disputeLink } = data;
+  const myBid = bids.find((b) => b.isMine);
+  const isDeadlinePassed = Boolean(
+    project.submissionDeadline && project.submissionDeadline < new Date().toISOString(),
+  );
 
   return (
     <div className="space-y-8">
@@ -401,6 +446,18 @@ export function ProjectDetailPage() {
                 </span>
               )}
               <span className="font-mono text-xs text-ink-muted">ID: {project.id}</span>
+              {project.submissionDeadline && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                    isDeadlinePassed
+                      ? 'border-rose-200 bg-rose-50 text-rose-700'
+                      : 'border-amber-200 bg-amber-50 text-amber-800'
+                  }`}
+                >
+                  <Clock className="h-3 w-3" />
+                  Deadline: {new Date(project.submissionDeadline).toLocaleString()}
+                </span>
+              )}
             </div>
             <h1 className="text-2xl font-bold text-ink sm:text-3xl">{project.title}</h1>
           </div>
@@ -553,59 +610,17 @@ export function ProjectDetailPage() {
           </p>
 
           <form onSubmit={handleDeliverableSubmit} className="space-y-4 bg-white rounded-xl border border-amber-200 p-5">
-            <div className="flex gap-4">
-              <label className="flex items-center gap-2 text-sm font-medium">
-                <input
-                  type="radio"
-                  checked={deliveryMethod === DELIVERY_METHODS.ZIP_UPLOAD}
-                  onChange={() => setDeliveryMethod(DELIVERY_METHODS.ZIP_UPLOAD)}
-                />
-                Upload Zip Package
-              </label>
-              <label className="flex items-center gap-2 text-sm font-medium">
-                <input
-                  type="radio"
-                  checked={deliveryMethod === DELIVERY_METHODS.GIT_PUSH}
-                  onChange={() => setDeliveryMethod(DELIVERY_METHODS.GIT_PUSH)}
-                />
-                Push to Git Repo
-              </label>
+            <div className="text-sm font-medium text-ink">
+              Upload Final Source Package (<code>.zip</code> only)
             </div>
-
-            {deliveryMethod === DELIVERY_METHODS.ZIP_UPLOAD ? (
-              <div>
-                <input type="file" accept=".zip,.tar,.gz,.tgz" onChange={(e) => void handleZipUpload(e)} />
-                {packageFile && (
-                  <p className="mt-1 text-xs text-emerald-700 font-medium">
-                    Uploaded: {packageFile.filename}
-                  </p>
-                )}
-              </div>
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-ink-secondary">Git Repo URL</label>
-                  <input
-                    type="url"
-                    required
-                    value={gitRepoUrl}
-                    onChange={(e) => setGitRepoUrl(e.target.value)}
-                    placeholder="https://github.com/..."
-                    className="input-field"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-ink-secondary">Branch / Commit</label>
-                  <input
-                    type="text"
-                    value={gitCommitRef}
-                    onChange={(e) => setGitCommitRef(e.target.value)}
-                    placeholder="main"
-                    className="input-field font-mono"
-                  />
-                </div>
-              </div>
-            )}
+            <div>
+              <input type="file" accept=".zip" onChange={(e) => void handleZipUpload(e)} />
+              {packageFile && (
+                <p className="mt-1 text-xs text-emerald-700 font-medium">
+                  Validated &amp; Uploaded: {packageFile.filename}
+                </p>
+              )}
+            </div>
 
             <div>
               <label className="mb-1 block text-xs font-medium text-ink-secondary">Delivery Notes</label>
@@ -683,8 +698,8 @@ export function ProjectDetailPage() {
         </section>
       )}
 
-      {/* Submit Bid Form (for logged-in non-Procurer when Open) */}
-      {user && !project.isProcurer && project.status === PROJECT_STATUSES.OPEN && (
+      {/* Submit Bid Form (1 active bid per bidder, while open and before deadline) */}
+      {user && !project.isProcurer && project.status === PROJECT_STATUSES.OPEN && !myBid && !isDeadlinePassed && (
         <section className="card p-6 space-y-4">
           <h2 className="text-lg font-semibold text-ink">Submit Your Live Demo / Preview Bid</h2>
           <p className="text-xs text-ink-secondary">
@@ -835,15 +850,63 @@ export function ProjectDetailPage() {
 
                 {bid.liveUrl && (
                   <div>
-                    <a
-                      href={bid.liveUrl}
-                      target="_blank"
-                      rel="noreferrer"
+                    <button
+                      type="button"
+                      onClick={() => setPendingExternalUrl(bid.liveUrl)}
                       className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:underline"
                     >
                       <ExternalLink className="h-4 w-4" />
                       Open Live Demo: {bid.liveUrl}
-                    </a>
+                    </button>
+                  </div>
+                )}
+
+                {bid.isMine && project.status === PROJECT_STATUSES.OPEN && !isDeadlinePassed && (
+                  <div className="pt-2 border-t border-slate-100 space-y-3">
+                    {editingBidId === bid.id ? (
+                      <form onSubmit={(e) => void handleEditBidSubmit(e, bid.id)} className="space-y-2.5">
+                        <input
+                          type="url"
+                          value={editLiveUrl}
+                          onChange={(e) => setEditLiveUrl(e.target.value)}
+                          placeholder="Live Demo URL"
+                          className="input-field"
+                        />
+                        <textarea
+                          rows={2}
+                          required
+                          minLength={5}
+                          value={editSummary}
+                          onChange={(e) => setEditSummary(e.target.value)}
+                          className="input-field"
+                        />
+                        <div className="flex gap-2">
+                          <button type="submit" className="btn-primary">Save Changes</button>
+                          <button type="button" onClick={() => setEditingBidId(null)} className="btn-secondary">Cancel</button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingBidId(bid.id);
+                            setEditLiveUrl(bid.liveUrl ?? '');
+                            setEditSummary(bid.summary);
+                          }}
+                          className="btn-secondary"
+                        >
+                          Edit Bid
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleWithdrawBid(bid.id)}
+                          className="btn-danger"
+                        >
+                          Withdraw Bid
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -987,6 +1050,43 @@ export function ProjectDetailPage() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* External Live URL Safety Warning Modal */}
+      {pendingExternalUrl && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <div className="card w-full max-w-md p-6 space-y-4 bg-white">
+            <div className="flex items-center gap-2 text-amber-700">
+              <AlertTriangle className="h-5 w-5" />
+              <h3 className="text-lg font-bold text-ink">External Demo Link Warning</h3>
+            </div>
+            <p className="text-sm text-ink-secondary">
+              You are leaving SolveMarket to open a third-party URL hosted by an anonymous bidder.
+              Never enter your SolveMarket password or sensitive credentials on external demos.
+            </p>
+            <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 font-mono text-xs break-all text-ink">
+              {pendingExternalUrl}
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingExternalUrl(null)}
+                className="btn-secondary"
+              >
+                Cancel
+              </button>
+              <a
+                href={pendingExternalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setPendingExternalUrl(null)}
+                className="btn-primary"
+              >
+                Proceed to Demo
+              </a>
+            </div>
+          </div>
         </div>
       )}
 

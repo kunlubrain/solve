@@ -25,6 +25,7 @@ export function CreateEditProjectPage() {
   const [acceptanceCriteria, setAcceptanceCriteria] = useState('');
   const [rewardAmountDollars, setRewardAmountDollars] = useState('2500');
   const [visibility, setVisibility] = useState<string>(PROJECT_VISIBILITIES.MEMBERS_ONLY);
+  const [submissionDeadline, setSubmissionDeadline] = useState('');
   const [hasEvalScript, setHasEvalScript] = useState(false);
   const [evalDescription, setEvalDescription] = useState('');
   const [targetGitRepo, setTargetGitRepo] = useState('');
@@ -85,6 +86,7 @@ export function CreateEditProjectPage() {
       acceptanceCriteria,
       rewardAmountDollars: Number(rewardAmountDollars),
       visibility,
+      submissionDeadline: submissionDeadline ? new Date(submissionDeadline).toISOString() : null,
       hasEvalScript,
       evalDescription: evalDescription || null,
       targetGitRepo: targetGitRepo || null,
@@ -275,6 +277,21 @@ export function CreateEditProjectPage() {
             placeholder="Objective criteria used to verify the live demo and final package..."
             className="input-field"
           />
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium text-ink-secondary">
+            Optional Submission Deadline
+          </label>
+          <input
+            type="datetime-local"
+            value={submissionDeadline}
+            onChange={(e) => setSubmissionDeadline(e.target.value)}
+            className="input-field"
+          />
+          <p className="mt-1 text-xs text-ink-muted">
+            Bidders cannot submit or edit bids after this deadline.
+          </p>
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3">

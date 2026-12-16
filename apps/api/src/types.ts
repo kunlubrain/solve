@@ -7,6 +7,7 @@ import type { EnvBindings } from './config/env.js';
 export interface AuthUser {
   id: string;
   email: string;
+  emailVerified: boolean;
   displayName: string;
   role: string;
   bio: string | null;
@@ -18,7 +19,10 @@ export interface AuthUser {
 export interface AppRuntimeConfig {
   expertEmail: string;
   appOrigin: string;
-  stripeSecretKey: string | null;
+  airwallexClientId: string | null;
+  airwallexApiKey: string | null;
+  airwallexEnv: 'demo' | 'prod';
+  turnstileSecretKey: string | null;
   resendApiKey: string | null;
   emailFrom: string;
 }

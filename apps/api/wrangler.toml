@@ -6,6 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 EXPERT_EMAIL = "hi@shugic.com"
 APP_ORIGIN = "http://localhost:5173"
+AIRWALLEX_ENV = "demo"
 
 # Configure D1 database ID after `wrangler d1 create solve-db`
 [[d1_databases]]

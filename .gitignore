@@ -6,3 +6,15 @@ dist
 *.log
 .DS_Store
 coverage
+
+# Environment & secrets
+.env
+.env.*
+
+# TypeScript & Vite caches
+*.tsbuildinfo
+.vite/
+
+# Local SQLite databases (if created outside .wrangler)
+*.sqlite
+*.db

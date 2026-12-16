@@ -7,11 +7,15 @@ import { BidderProjectsPage } from './pages/BidderProjectsPage';
 import { CreateEditProjectPage } from './pages/CreateEditProjectPage';
 import { DisputePage } from './pages/DisputePage';
 import { ExpertReviewPage } from './pages/ExpertReviewPage';
+import { LandingPage } from './pages/LandingPage';
+import { LegalPage } from './pages/LegalPage';
 import { MarketplacePage } from './pages/MarketplacePage';
 import { OpenProjectsPage } from './pages/OpenProjectsPage';
 import { ProcurerProjectsPage } from './pages/ProcurerProjectsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ProjectDetailPage } from './pages/ProjectDetailPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -30,9 +34,13 @@ export function App() {
       <BrowserRouter>
         <Routes>
           <Route element={<Layout />}>
-            <Route path="/" element={<MarketplacePage />} />
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/marketplace" element={<MarketplacePage />} />
             <Route path="/open-projects" element={<OpenProjectsPage />} />
+            <Route path="/legal/:doc" element={<LegalPage />} />
             <Route path="/auth" element={<AuthPage />} />
+            <Route path="/verify-email" element={<VerifyEmailPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/projects/:id" element={<ProjectDetailPage />} />
             <Route path="/expert/review/:token" element={<ExpertReviewPage />} />
             <Route

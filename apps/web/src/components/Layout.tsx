@@ -60,10 +60,13 @@ export function Layout() {
 
             <nav className="hidden md:flex items-center gap-1">
               <Link to="/" className={navLinkClass('/')}>
-                Marketplace
+                Home
               </Link>
               <Link to="/open-projects" className={navLinkClass('/open-projects')}>
                 Open CFBs
+              </Link>
+              <Link to="/marketplace" className={navLinkClass('/marketplace')}>
+                Marketplace
               </Link>
               {user && (
                 <>
@@ -182,12 +185,39 @@ export function Layout() {
         </div>
       </header>
 
+      {user && !user.emailVerified && (
+        <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-center text-xs text-amber-900">
+          Your email is not verified yet. Please check your inbox or{' '}
+          <button
+            type="button"
+            onClick={() => void apiRequest('/auth/resend-verification', { method: 'POST' })}
+            className="font-semibold underline hover:text-amber-700"
+          >
+            resend verification email
+          </button>{' '}
+          before posting CFBs, bidding, or cashing out.
+        </div>
+      )}
+
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
         <Outlet />
       </main>
 
-      <footer className="border-t border-slate-200 bg-white py-6 text-center text-xs text-ink-muted">
-        SolveMarket — Outcome-First Call for Bids Marketplace · 85% Direct Bidder Reward · 48h Escrow Protection
+      <footer className="border-t border-slate-200 bg-white py-6 text-center text-xs text-ink-muted space-y-2">
+        <div>
+          SolveMarket — Outcome-First Call for Bids · Airwallex Global &amp; China Payouts · 85% Bidder Reward · 48h Auto-Confirm · 5-Day Clearance
+        </div>
+        <div className="flex items-center justify-center gap-4">
+          <Link to="/legal/escrow-policy" className="hover:text-ink hover:underline">
+            Escrow &amp; Chargeback Policy
+          </Link>
+          <Link to="/legal/terms" className="hover:text-ink hover:underline">
+            Terms of Service
+          </Link>
+          <Link to="/legal/privacy" className="hover:text-ink hover:underline">
+            Privacy Policy
+          </Link>
+        </div>
       </footer>
     </div>
   );

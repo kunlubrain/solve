@@ -21,6 +21,19 @@ export const loginSchema = z.object({
   password: z.string().min(1),
 });
 
+export const verifyEmailSchema = z.object({
+  token: z.string().min(10),
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().email(),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(10),
+  newPassword: z.string().min(8).max(128),
+});
+
 export const attachmentInputSchema = z.object({
   key: z.string().min(1),
   filename: z.string().min(1).max(255),
@@ -42,6 +55,7 @@ export const createProjectSchema = z.object({
     .enum([PROJECT_VISIBILITIES.MEMBERS_ONLY, PROJECT_VISIBILITIES.PUBLIC])
     .optional()
     .default(PROJECT_VISIBILITIES.MEMBERS_ONLY),
+  submissionDeadline: z.string().datetime().optional().nullable(),
   evalDescription: z.string().max(5000).optional().nullable(),
   hasEvalScript: z.boolean().optional().default(false),
   targetGitRepo: z.string().max(500).optional().nullable(),
@@ -78,28 +92,23 @@ export const createBidSchema = z
     { message: 'Provide liveUrl and/or screenshots matching demoType' },
   );
 
+export const updateBidSchema = z.object({
+  demoType: z.enum([BID_DEMO_TYPES.LIVE_URL, BID_DEMO_TYPES.SCREENSHOTS, BID_DEMO_TYPES.BOTH]).optional(),
+  liveUrl: z.string().url().max(1000).optional().nullable(),
+  screenshots: z.array(attachmentInputSchema).optional(),
+  summary: z.string().min(5).max(5000).optional(),
+});
+
 export const createCommentSchema = z.object({
   body: z.string().min(1).max(4000),
 });
 
-export const submitDeliverableSchema = z
-  .object({
-    deliveryMethod: z.enum([DELIVERY_METHODS.ZIP_UPLOAD, DELIVERY_METHODS.GIT_PUSH]),
-    packageKey: z.string().min(1).optional().nullable(),
-    packageFilename: z.string().min(1).max(255).optional().nullable(),
-    gitRepoUrl: z.string().url().max(500).optional().nullable(),
-    gitCommitRef: z.string().min(1).max(120).optional().nullable(),
-    notes: z.string().max(3000).optional().nullable(),
-  })
-  .refine(
-    (data) => {
-      if (data.deliveryMethod === DELIVERY_METHODS.ZIP_UPLOAD) {
-        return Boolean(data.packageKey);
-      }
-      return Boolean(data.gitRepoUrl);
-    },
-    { message: 'Provide packageKey for zip_upload or gitRepoUrl for git_push' },
-  );
+export const submitDeliverableSchema = z.object({
+  deliveryMethod: z.literal(DELIVERY_METHODS.ZIP_UPLOAD),
+  packageKey: z.string().min(1),
+  packageFilename: z.string().min(1).max(255),
+  notes: z.string().max(3000).optional().nullable(),
+});
 
 export const nullAcceptanceTipSchema = z.object({
   tips: z

@@ -5,6 +5,8 @@ export const APP_CONFIG = {
   PLATFORM_FEE_BPS: 1500, // 15% platform fee
   BASIS_POINTS_DIVISOR: 10000,
   AUTO_CONFIRM_HOURS: 48, // [d2] 48h auto-confirm
+  SETTLEMENT_CLEARANCE_DAYS: 5, // 5-day escrow/clearance buffer before cashout
+  PASSWORD_RESET_TTL_MINUTES: 60,
   BIDDER_ALIAS_PREFIX: 'Bidder-',
   PROCURER_DISPLAY_LABEL: 'Procurer',
   EXPERT_DISPLAY_LABEL: 'Tech Expert',
@@ -85,7 +87,6 @@ export type BidStatus = (typeof BID_STATUSES)[keyof typeof BID_STATUSES];
 
 export const DELIVERY_METHODS = {
   ZIP_UPLOAD: 'zip_upload',
-  GIT_PUSH: 'git_push',
 } as const;
 
 export type DeliveryMethod = (typeof DELIVERY_METHODS)[keyof typeof DELIVERY_METHODS];
@@ -149,6 +150,9 @@ export const ERROR_CODES = {
   INVALID_STATE_TRANSITION: 'INVALID_STATE_TRANSITION',
   PAYMENT_FAILED: 'PAYMENT_FAILED',
   CONFLICT: 'CONFLICT',
+  EMAIL_NOT_VERIFIED: 'EMAIL_NOT_VERIFIED',
+  DEADLINE_PASSED: 'DEADLINE_PASSED',
+  RATE_LIMITED: 'RATE_LIMITED',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

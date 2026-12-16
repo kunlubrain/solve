@@ -82,6 +82,13 @@ export function computeAutoConfirmIso(fromDate: Date = new Date()): string {
   return target.toISOString();
 }
 
+export function computeClearanceIso(fromDate: Date = new Date()): string {
+  const target = new Date(
+    fromDate.getTime() + APP_CONFIG.SETTLEMENT_CLEARANCE_DAYS * 24 * 60 * 60 * 1000,
+  );
+  return target.toISOString();
+}
+
 export function formatCurrencyCents(cents: number, currency: string = APP_CONFIG.DEFAULT_CURRENCY): string {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',

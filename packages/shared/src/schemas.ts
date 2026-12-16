@@ -74,6 +74,10 @@ export const publishProjectSchema = z
   })
   .optional();
 
+export const updateDeadlineSchema = z.object({
+  submissionDeadline: z.string().datetime(),
+});
+
 export const createBidSchema = z
   .object({
     demoType: z.enum([BID_DEMO_TYPES.LIVE_URL, BID_DEMO_TYPES.SCREENSHOTS, BID_DEMO_TYPES.BOTH]),

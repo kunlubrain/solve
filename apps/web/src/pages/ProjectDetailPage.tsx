@@ -23,6 +23,7 @@ import {
   PROJECT_STATUSES,
   PROJECT_VISIBILITIES,
 } from '@solve/shared';
+import { CountdownTimer } from '../components/CountdownTimer';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, getStorageUrl, uploadFile } from '../lib/api';
@@ -134,6 +135,9 @@ export function ProjectDetailPage() {
 
   // External link safety warning
   const [pendingExternalUrl, setPendingExternalUrl] = useState<string | null>(null);
+
+  // Update deadline state (Procurer)
+  const [newDeadline, setNewDeadline] = useState('');
 
   // Null acceptance tipping modal state
   const [showNullModal, setShowNullModal] = useState(false);
@@ -335,6 +339,23 @@ export function ProjectDetailPage() {
     }
   };
 
+  const handleUpdateDeadline = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!id || !newDeadline) return;
+    setError(null);
+    try {
+      await apiRequest(`/projects/${id}/deadline`, {
+        method: 'PATCH',
+        body: JSON.stringify({ submissionDeadline: new Date(newDeadline).toISOString() }),
+      });
+      setNewDeadline('');
+      setActionMsg('Submission deadline updated.');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update deadline');
+    }
+  };
+
   const handleConfirmDeliverable = async () => {
     if (!id) return;
     try {
@@ -447,16 +468,7 @@ export function ProjectDetailPage() {
               )}
               <span className="font-mono text-xs text-ink-muted">ID: {project.id}</span>
               {project.submissionDeadline && (
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-                    isDeadlinePassed
-                      ? 'border-rose-200 bg-rose-50 text-rose-700'
-                      : 'border-amber-200 bg-amber-50 text-amber-800'
-                  }`}
-                >
-                  <Clock className="h-3 w-3" />
-                  Deadline: {new Date(project.submissionDeadline).toLocaleString()}
-                </span>
+                <CountdownTimer targetIso={project.submissionDeadline} label="Bid Deadline" />
               )}
             </div>
             <h1 className="text-2xl font-bold text-ink sm:text-3xl">{project.title}</h1>
@@ -495,6 +507,18 @@ export function ProjectDetailPage() {
                 <button type="button" onClick={() => void handleTerminate()} className="btn-secondary">
                   Terminate Project
                 </button>
+                <form onSubmit={handleUpdateDeadline} className="flex items-center gap-1.5">
+                  <input
+                    type="datetime-local"
+                    required
+                    value={newDeadline}
+                    onChange={(e) => setNewDeadline(e.target.value)}
+                    className="input-field py-1.5 text-xs w-48"
+                  />
+                  <button type="submit" className="btn-secondary py-1.5 text-xs">
+                    Update Deadline
+                  </button>
+                </form>
               </>
             )}
             {(project.status === PROJECT_STATUSES.DRAFT ||
@@ -649,10 +673,7 @@ export function ProjectDetailPage() {
               Final Deliverable Submitted
             </h2>
             {project.status === PROJECT_STATUSES.DELIVERED && project.autoConfirmAt && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-800 bg-sky-100 px-3 py-1 rounded-full">
-                <Clock className="h-3.5 w-3.5" />
-                Auto-confirms at {new Date(project.autoConfirmAt).toLocaleString()}
-              </span>
+              <CountdownTimer targetIso={project.autoConfirmAt} label="Auto-Confirms In" />
             )}
           </div>
 

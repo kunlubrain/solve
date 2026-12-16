@@ -5,6 +5,7 @@ export const APP_CONFIG = {
   PLATFORM_FEE_BPS: 1500, // 15% platform fee
   BASIS_POINTS_DIVISOR: 10000,
   AUTO_CONFIRM_HOURS: 48, // [d2] 48h auto-confirm
+  DEFAULT_DEADLINE_MONTHS: 3, // Default CFB submission deadline if not specified
   SETTLEMENT_CLEARANCE_DAYS: 5, // 5-day escrow/clearance buffer before cashout
   PASSWORD_RESET_TTL_MINUTES: 60,
   BIDDER_ALIAS_PREFIX: 'Bidder-',

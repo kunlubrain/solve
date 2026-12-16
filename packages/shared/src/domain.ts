@@ -90,6 +90,12 @@ export function computeClearanceIso(fromDate: Date = new Date()): string {
   return target.toISOString();
 }
 
+export function computeDefaultDeadlineIso(fromDate: Date = new Date()): string {
+  const target = new Date(fromDate.getTime());
+  target.setMonth(target.getMonth() + APP_CONFIG.DEFAULT_DEADLINE_MONTHS);
+  return target.toISOString();
+}
+
 export function formatCurrencyCents(cents: number, currency: string = APP_CONFIG.DEFAULT_CURRENCY): string {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',

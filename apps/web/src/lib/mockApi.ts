@@ -6,6 +6,7 @@ import {
   computeAutoConfirmIso,
   computeBidderAlias,
   computeClearanceIso,
+  computeDefaultDeadlineIso,
   DELIVERY_METHODS,
   DISPUTE_STATUSES,
   EXPERT_VERDICTS,
@@ -873,7 +874,7 @@ export async function mockApiRequest<T>(
       status: PROJECT_STATUSES.DRAFT,
       visibility: body.visibility ?? PROJECT_VISIBILITIES.MEMBERS_ONLY,
       category: body.category ?? 'Full-Stack Web',
-      submissionDeadline: body.submissionDeadline ?? null,
+      submissionDeadline: body.submissionDeadline ?? computeDefaultDeadlineIso(),
       evalDescription: body.evalDescription ?? null,
       hasEvalScript: Boolean(body.hasEvalScript),
       targetGitRepo: body.targetGitRepo ?? null,
@@ -1002,10 +1003,24 @@ export async function mockApiRequest<T>(
     if (!project || project.procurerId !== user?.id) throw new Error('Forbidden');
     project.status = PROJECT_STATUSES.OPEN;
     project.visibility = body.visibility ?? project.visibility;
+    project.submissionDeadline = project.submissionDeadline ?? computeDefaultDeadlineIso();
     project.publishedAt = new Date().toISOString();
     project.updatedAt = project.publishedAt;
     saveStore(store);
     return { project } as T;
+  }
+
+  const deadlineMatch = pathname?.match(/^\/projects\/([^/]+)\/deadline$/);
+  if (deadlineMatch && method === 'PATCH') {
+    const project = store.projects.find((p) => p.id === deadlineMatch[1]);
+    if (!project || project.procurerId !== user?.id) throw new Error('Forbidden');
+    if (String(body.submissionDeadline) <= new Date().toISOString()) {
+      throw new Error('Deadline must be a future date and time');
+    }
+    project.submissionDeadline = String(body.submissionDeadline);
+    project.updatedAt = new Date().toISOString();
+    saveStore(store);
+    return { submissionDeadline: project.submissionDeadline } as T;
   }
 
   const termMatch = pathname?.match(/^\/projects\/([^/]+)\/terminate$/);

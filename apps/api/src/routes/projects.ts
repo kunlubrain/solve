@@ -7,6 +7,7 @@ import {
   computeAutoConfirmIso,
   computeBidderAlias,
   computeClearanceIso,
+  computeDefaultDeadlineIso,
   createBidSchema,
   createCommentSchema,
   createProjectSchema,
@@ -23,6 +24,7 @@ import {
   publishProjectSchema,
   submitDeliverableSchema,
   updateBidSchema,
+  updateDeadlineSchema,
   updateProjectSchema,
   WALLET_TX_TYPES,
 } from '@solve/shared';
@@ -227,7 +229,7 @@ projectRoutes.post('/projects', requireAuth, requireVerifiedEmail, async (c) => 
     status: PROJECT_STATUSES.DRAFT,
     visibility: parsed.data.visibility ?? PROJECT_VISIBILITIES.MEMBERS_ONLY,
     category: parsed.data.category,
-    submissionDeadline: parsed.data.submissionDeadline ?? null,
+    submissionDeadline: parsed.data.submissionDeadline ?? computeDefaultDeadlineIso(),
     evalDescription: parsed.data.evalDescription ?? null,
     hasEvalScript: parsed.data.hasEvalScript ?? false,
     targetGitRepo: parsed.data.targetGitRepo ?? null,
@@ -489,6 +491,7 @@ projectRoutes.post('/projects/:id/publish', requireAuth, requireVerifiedEmail, a
     .set({
       status: PROJECT_STATUSES.OPEN,
       visibility,
+      submissionDeadline: project.submissionDeadline ?? computeDefaultDeadlineIso(),
       publishedAt: now,
       updatedAt: now,
     })
@@ -496,6 +499,54 @@ projectRoutes.post('/projects/:id/publish', requireAuth, requireVerifiedEmail, a
 
   const updated = await db.select().from(projects).where(eq(projects.id, project.id)).limit(1);
   return c.json({ project: updated[0] });
+});
+
+projectRoutes.patch('/projects/:id/deadline', requireAuth, requireVerifiedEmail, async (c) => {
+  const id = c.req.param('id');
+  const user = c.get('user')!;
+  const db = c.get('db');
+
+  const rows = await db.select().from(projects).where(eq(projects.id, id)).limit(1);
+  const project = rows[0];
+  if (!project) {
+    return c.json({ error: { code: ERROR_CODES.NOT_FOUND, message: 'Project not found' } }, 404);
+  }
+  if (project.procurerId !== user.id) {
+    return c.json({ error: { code: ERROR_CODES.FORBIDDEN, message: 'Only the Procurer can update deadline' } }, 403);
+  }
+  if (project.status !== PROJECT_STATUSES.DRAFT && project.status !== PROJECT_STATUSES.OPEN) {
+    return c.json(
+      { error: { code: ERROR_CODES.INVALID_STATE_TRANSITION, message: 'Can only update deadline on Draft or Open projects' } },
+      400,
+    );
+  }
+
+  const body = await c.req.json();
+  const parsed = updateDeadlineSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      { error: { code: ERROR_CODES.VALIDATION_ERROR, message: 'Valid ISO datetime required' } },
+      400,
+    );
+  }
+
+  const now = new Date().toISOString();
+  if (parsed.data.submissionDeadline <= now) {
+    return c.json(
+      { error: { code: ERROR_CODES.VALIDATION_ERROR, message: 'Deadline must be a future date and time' } },
+      400,
+    );
+  }
+
+  await db
+    .update(projects)
+    .set({
+      submissionDeadline: parsed.data.submissionDeadline,
+      updatedAt: now,
+    })
+    .where(eq(projects.id, project.id));
+
+  return c.json({ submissionDeadline: parsed.data.submissionDeadline });
 });
 
 projectRoutes.post('/projects/:id/terminate', requireAuth, async (c) => {

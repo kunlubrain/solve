@@ -31,6 +31,21 @@ export const BLOCKED_ZIP_EXTENSIONS = [
   '.com',
 ] as const;
 
+export const IDENTITY_LEAK_RULES: { label: string; pattern: RegExp }[] = [
+  {
+    label: 'email address',
+    pattern: /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/,
+  },
+  {
+    label: 'phone number',
+    pattern: /(?:\+?\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/,
+  },
+  {
+    label: 'external social or chat link',
+    pattern: /(?:t\.me\/|wa\.me\/|discord\.gg\/|linkedin\.com\/in\/|github\.com\/[a-zA-Z0-9_-]+)/i,
+  },
+];
+
 export const PROJECT_VISIBILITIES = {
   MEMBERS_ONLY: 'members_only',
   PUBLIC: 'public',

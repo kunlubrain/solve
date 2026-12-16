@@ -3,6 +3,7 @@ import {
   calculateRewardSplit,
   computeAutoConfirmIso,
   computeBidderAlias,
+  detectIdentityLeak,
   getProjectClassInfo,
   validateCashoutAmount,
 } from './domain.js';
@@ -49,5 +50,12 @@ describe('shared domain logic', () => {
     expect(getProjectClassInfo(25000_00)).toMatchObject({ projectClass: 'class2', emoji: '🥈' });
     expect(getProjectClassInfo(75000_00)).toMatchObject({ projectClass: 'class3', emoji: '🥇' });
     expect(getProjectClassInfo(150000_00)).toMatchObject({ projectClass: 'class4', emoji: '💎' });
+  });
+
+  it('detects identity leaks (emails, phones, social links) in text', () => {
+    expect(detectIdentityLeak('Clean technical summary of the solution.').hasLeak).toBe(false);
+    expect(detectIdentityLeak('Reach me at bob@gmail.com').hasLeak).toBe(true);
+    expect(detectIdentityLeak('Ping me on https://t.me/bobdev').hasLeak).toBe(true);
+    expect(detectIdentityLeak('Call 415-555-1234').hasLeak).toBe(true);
   });
 });

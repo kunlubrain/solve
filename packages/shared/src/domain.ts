@@ -1,5 +1,6 @@
 import {
   APP_CONFIG,
+  IDENTITY_LEAK_RULES,
   PROJECT_CLASS_EMOJI,
   PROJECT_CLASS_THRESHOLDS,
   PROJECT_CLASSES,
@@ -122,4 +123,20 @@ export function getProjectClassInfo(rewardAmountCents: number): {
     emoji: PROJECT_CLASS_EMOJI[PROJECT_CLASSES.CLASS_4],
     label: 'Class 4 (>$100k)',
   };
+}
+
+/**
+ * Checks bid summaries and Q&A comments for personal contact info or social links
+ * to preserve blind Bidder-XXXX anonymity.
+ */
+export function detectIdentityLeak(text: string): { hasLeak: boolean; reason?: string } {
+  for (const rule of IDENTITY_LEAK_RULES) {
+    if (rule.pattern.test(text)) {
+      return {
+        hasLeak: true,
+        reason: `Blind-bidding policy: do not include a ${rule.label} in public comments or bid summaries.`,
+      };
+    }
+  }
+  return { hasLeak: false };
 }

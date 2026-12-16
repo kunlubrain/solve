@@ -10,6 +10,7 @@ import {
   createBidSchema,
   createCommentSchema,
   createProjectSchema,
+  detectIdentityLeak,
   ERROR_CODES,
   formatCurrencyCents,
   getProjectClassInfo,
@@ -539,6 +540,14 @@ projectRoutes.post('/projects/:id/comments', requireAuth, async (c) => {
     );
   }
 
+  const leak = detectIdentityLeak(parsed.data.body);
+  if (leak.hasLeak) {
+    return c.json(
+      { error: { code: ERROR_CODES.VALIDATION_ERROR, message: leak.reason ?? 'Identity leak detected' } },
+      400,
+    );
+  }
+
   const commentId = generateId();
   const now = new Date().toISOString();
   await db.insert(projectComments).values({
@@ -615,6 +624,14 @@ projectRoutes.post('/projects/:id/bids', requireAuth, requireVerifiedEmail, asyn
     );
   }
 
+  const leak = detectIdentityLeak(parsed.data.summary);
+  if (leak.hasLeak) {
+    return c.json(
+      { error: { code: ERROR_CODES.VALIDATION_ERROR, message: leak.reason ?? 'Identity leak detected' } },
+      400,
+    );
+  }
+
   const bidId = generateId();
   const now = new Date().toISOString();
   await db.insert(bids).values({
@@ -685,6 +702,16 @@ projectRoutes.patch('/projects/:id/bids/:bidId', requireAuth, requireVerifiedEma
       { error: { code: ERROR_CODES.VALIDATION_ERROR, message: parsed.error.issues[0]?.message ?? 'Invalid bid update' } },
       400,
     );
+  }
+
+  if (parsed.data.summary) {
+    const leak = detectIdentityLeak(parsed.data.summary);
+    if (leak.hasLeak) {
+      return c.json(
+        { error: { code: ERROR_CODES.VALIDATION_ERROR, message: leak.reason ?? 'Identity leak detected' } },
+        400,
+      );
+    }
   }
 
   await db

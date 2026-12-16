@@ -1,4 +1,7 @@
+import { mockApiRequest, mockGetStorageUrl, mockUploadFile } from './mockApi';
+
 const TOKEN_STORAGE_KEY = 'solve_auth_token';
+export const IS_MOCK_API = import.meta.env.VITE_USE_MOCK_API === 'true';
 
 export function getAuthToken(): string | null {
   return localStorage.getItem(TOKEN_STORAGE_KEY);
@@ -14,6 +17,9 @@ export function setAuthToken(token: string | null): void {
 
 export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getAuthToken();
+  if (IS_MOCK_API) {
+    return mockApiRequest<T>(path, options, token);
+  }
   const headers = new Headers(options.headers ?? {});
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
@@ -41,6 +47,9 @@ export async function uploadFile(file: File, purpose?: string): Promise<{
   contentType: string;
   sizeBytes: number;
 }> {
+  if (IS_MOCK_API) {
+    return mockUploadFile(file, purpose);
+  }
   const form = new FormData();
   form.append('file', file);
   if (purpose) {
@@ -53,5 +62,8 @@ export async function uploadFile(file: File, purpose?: string): Promise<{
 }
 
 export function getStorageUrl(key: string): string {
+  if (IS_MOCK_API) {
+    return mockGetStorageUrl(key);
+  }
   return `/api/storage/${key}`;
 }

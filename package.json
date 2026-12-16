@@ -9,6 +9,7 @@
   "scripts": {
     "dev:api": "npm run dev --workspace=@solve/api",
     "dev:web": "npm run dev --workspace=@solve/web",
+    "dev:web:mock": "npm run dev:mock --workspace=@solve/web",
     "build": "npm run build --workspace=@solve/shared && npm run build --workspace=@solve/api && npm run build --workspace=@solve/web",
     "typecheck": "npm run typecheck --workspace=@solve/shared && npm run typecheck --workspace=@solve/api && npm run typecheck --workspace=@solve/web",
     "test": "npm run test --workspace=@solve/shared && npm run test --workspace=@solve/api"

@@ -6,9 +6,21 @@ import type { AppEnv } from '../types.js';
 
 export const storageRoutes = new Hono<AppEnv>();
 
+function hasZipMagicBytes(buffer: ArrayBuffer): boolean {
+  const bytes = new Uint8Array(buffer);
+  if (bytes.length < 4) return false;
+  // PK\x03\x04 (standard zip) or PK\x05\x06 (empty zip)
+  return (
+    bytes[0] === 0x50 &&
+    bytes[1] === 0x4b &&
+    ((bytes[2] === 0x03 && bytes[3] === 0x04) || (bytes[2] === 0x05 && bytes[3] === 0x06))
+  );
+}
+
 storageRoutes.post('/storage/upload', requireAuth, async (c) => {
   const formData = await c.req.formData();
   const fileEntry = formData.get('file');
+  const purpose = formData.get('purpose');
   if (!fileEntry || typeof fileEntry === 'string') {
     return c.json(
       { error: { code: ERROR_CODES.VALIDATION_ERROR, message: 'Multipart field "file" is required' } },
@@ -24,9 +36,24 @@ storageRoutes.post('/storage/upload', requireAuth, async (c) => {
     );
   }
 
+  const buffer = await file.arrayBuffer();
+  const isZipUpload =
+    purpose === 'deliverable_zip' || file.name.toLowerCase().endsWith('.zip');
+  if (purpose === 'deliverable_zip' && !file.name.toLowerCase().endsWith('.zip')) {
+    return c.json(
+      { error: { code: ERROR_CODES.VALIDATION_ERROR, message: 'Deliverable package must be a .zip file' } },
+      400,
+    );
+  }
+  if (isZipUpload && !hasZipMagicBytes(buffer)) {
+    return c.json(
+      { error: { code: ERROR_CODES.VALIDATION_ERROR, message: 'Invalid .zip archive (bad magic bytes)' } },
+      400,
+    );
+  }
+
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
   const key = `uploads/${generateId()}-${safeName}`;
-  const buffer = await file.arrayBuffer();
   const contentType = file.type || 'application/octet-stream';
 
   const storage = c.get('storage');

@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -16,6 +17,10 @@ function createTestDb(): AppDatabase {
     CREATE TABLE users (
       id TEXT PRIMARY KEY,
       email TEXT NOT NULL UNIQUE,
+      email_verified INTEGER NOT NULL DEFAULT 0,
+      email_verification_token_hash TEXT,
+      password_reset_token_hash TEXT,
+      password_reset_expires_at TEXT,
       password_hash TEXT NOT NULL,
       display_name TEXT NOT NULL,
       role TEXT NOT NULL,
@@ -41,6 +46,7 @@ function createTestDb(): AppDatabase {
       currency TEXT NOT NULL,
       status TEXT NOT NULL,
       visibility TEXT NOT NULL DEFAULT 'members_only',
+      submission_deadline TEXT,
       eval_description TEXT,
       has_eval_script INTEGER NOT NULL DEFAULT 0,
       target_git_repo TEXT,
@@ -128,6 +134,7 @@ function createTestDb(): AppDatabase {
       amount_cents INTEGER NOT NULL,
       description TEXT NOT NULL,
       provider_ref TEXT,
+      available_at TEXT,
       created_at TEXT NOT NULL
     );
     CREATE TABLE notifications (
@@ -153,6 +160,7 @@ function createTestDb(): AppDatabase {
 
 async function registerUser(
   app: ReturnType<typeof createApp>,
+  outbox: OutboxEmailService,
   email: string,
   displayName: string,
 ) {
@@ -167,7 +175,20 @@ async function registerUser(
     }),
   });
   expect(res.status).toBe(201);
-  return (await res.json()) as { token: string; user: { id: string; displayName: string } };
+  const data = (await res.json()) as { token: string; user: { id: string; displayName: string } };
+
+  // Extract verification token from outbox and verify email
+  const lastEmail = outbox.sent[outbox.sent.length - 1];
+  const match = lastEmail?.text.match(/token=([a-f0-9]+)/);
+  if (match?.[1]) {
+    const verifyRes = await app.request('/api/auth/verify-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: match[1] }),
+    });
+    expect(verifyRes.status).toBe(200);
+  }
+  return data;
 }
 
 describe('SolveMarket full-stack API flows', () => {
@@ -185,7 +206,10 @@ describe('SolveMarket full-stack API flows', () => {
       config: {
         expertEmail: 'hi@shugic.com',
         appOrigin: 'http://localhost:5173',
-        stripeSecretKey: null,
+        airwallexClientId: null,
+        airwallexApiKey: null,
+        airwallexEnv: 'demo',
+        turnstileSecretKey: null,
         resendApiKey: null,
         emailFrom: 'test@solvemarket.app',
       },
@@ -193,9 +217,9 @@ describe('SolveMarket full-stack API flows', () => {
   });
 
   it('completes happy path: Draft -> Publish -> Blind Bids -> Accept & Escrow -> Zip Deliverable -> Confirm -> 85% Reward & Cashout', async () => {
-    const procurer = await registerUser(app, 'procurer@test.com', 'RealProcurerName');
-    const bidder1 = await registerUser(app, 'bidder1@test.com', 'SecretBidderOne');
-    const bidder2 = await registerUser(app, 'bidder2@test.com', 'SecretBidderTwo');
+    const procurer = await registerUser(app, outbox, 'procurer@test.com', 'RealProcurerName');
+    const bidder1 = await registerUser(app, outbox, 'bidder1@test.com', 'SecretBidderOne');
+    const bidder2 = await registerUser(app, outbox, 'bidder2@test.com', 'SecretBidderTwo');
 
     // 1. Price <= 1000 USD must be rejected
     const tooCheapRes = await app.request('/api/projects', {
@@ -332,15 +356,46 @@ describe('SolveMarket full-stack API flows', () => {
     const confirmData = (await confirmRes.json()) as { rewardCents: number };
     expect(confirmData.rewardCents).toBe(170000);
 
-    // 7. Bidder1 checks wallet & cashout rule [p13]
+    // 7. Bidder1 checks wallet & 5-day clearance buffer
+    const pendingWalletRes = await app.request('/api/wallet', {
+      headers: { Authorization: `Bearer ${bidder1.token}` },
+    });
+    const pendingWalletData = (await pendingWalletRes.json()) as {
+      virtualBalanceCents: number;
+      availableBalanceCents: number;
+      pendingClearanceCents: number;
+    };
+    expect(pendingWalletData.virtualBalanceCents).toBe(170000);
+    expect(pendingWalletData.availableBalanceCents).toBe(0);
+    expect(pendingWalletData.pendingClearanceCents).toBe(170000);
+
+    // Cashout blocked during 5-day clearance window
+    const blockedCashout = await app.request('/api/wallet/cashout', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bidder1.token}`,
+      },
+      body: JSON.stringify({ amountDollars: 100, destinationLabel: 'Bank ****1111' }),
+    });
+    expect(blockedCashout.status).toBe(400);
+
+    // Fast-forward 5-day clearance window in DB
+    await db
+      .update(schema.walletTransactions)
+      .set({ availableAt: new Date(Date.now() - 1000).toISOString() })
+      .where(eq(schema.walletTransactions.userId, bidder1.user.id));
+
     const walletRes = await app.request('/api/wallet', {
       headers: { Authorization: `Bearer ${bidder1.token}` },
     });
     const walletData = (await walletRes.json()) as {
       virtualBalanceCents: number;
+      availableBalanceCents: number;
       integerBalanceDollars: number;
     };
     expect(walletData.virtualBalanceCents).toBe(170000);
+    expect(walletData.availableBalanceCents).toBe(170000);
     expect(walletData.integerBalanceDollars).toBe(1700);
 
     // Cashout == 1700 must fail (must be strictly less than integer(balance))
@@ -380,8 +435,8 @@ describe('SolveMarket full-stack API flows', () => {
   });
 
   it('supports null acceptance with structured tips [p2][p2.1]', async () => {
-    const procurer = await registerUser(app, 'p2@test.com', 'Procurer2');
-    const bidder1 = await registerUser(app, 'b2@test.com', 'Bidder2');
+    const procurer = await registerUser(app, outbox, 'p2@test.com', 'Procurer2');
+    const bidder1 = await registerUser(app, outbox, 'b2@test.com', 'Bidder2');
 
     const createRes = await app.request('/api/projects', {
       method: 'POST',
@@ -435,9 +490,9 @@ describe('SolveMarket full-stack API flows', () => {
   });
 
   it('handles [DIS1] dispute escalation to hi@shugic.com, expert isolation, and procurer_win refund [p30]', async () => {
-    const procurer = await registerUser(app, 'p3@test.com', 'Procurer3');
-    const bidder = await registerUser(app, 'b3@test.com', 'Bidder3');
-    const outsider = await registerUser(app, 'outsider@test.com', 'Outsider');
+    const procurer = await registerUser(app, outbox, 'p3@test.com', 'Procurer3');
+    const bidder = await registerUser(app, outbox, 'b3@test.com', 'Bidder3');
+    const outsider = await registerUser(app, outbox, 'outsider@test.com', 'Outsider');
 
     const createRes = await app.request('/api/projects', {
       method: 'POST',
@@ -484,9 +539,9 @@ describe('SolveMarket full-stack API flows', () => {
         Authorization: `Bearer ${bidder.token}`,
       },
       body: JSON.stringify({
-        deliveryMethod: 'git_push',
-        gitRepoUrl: 'https://github.com/org/repo',
-        gitCommitRef: 'abc123',
+        deliveryMethod: 'zip_upload',
+        packageKey: 'uploads/broken.zip',
+        packageFilename: 'broken.zip',
       }),
     });
 
@@ -519,15 +574,17 @@ describe('SolveMarket full-stack API flows', () => {
     });
 
     // Escalate to Tech Expert (hi@shugic.com)
+    const sentBeforeEscalate = outbox.sent.length;
     const escRes = await app.request(`/api/disputes/${disputeId}/escalate`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${procurer.token}` },
     });
     expect(escRes.status).toBe(200);
     const escData = (await escRes.json()) as { expertReviewPath: string };
-    expect(outbox.sent).toHaveLength(1);
-    expect(outbox.sent[0]?.to).toBe('hi@shugic.com');
-    expect(outbox.sent[0]?.text).toContain(project.id);
+    expect(outbox.sent.length).toBe(sentBeforeEscalate + 1);
+    const escEmail = outbox.sent[outbox.sent.length - 1];
+    expect(escEmail?.to).toBe('hi@shugic.com');
+    expect(escEmail?.text).toContain(project.id);
 
     const expertToken = escData.expertReviewPath.split('/').pop()!;
     const expertViewRes = await app.request(`/api/expert/disputes/${expertToken}`);
@@ -554,8 +611,8 @@ describe('SolveMarket full-stack API flows', () => {
   });
 
   it('auto-confirms delivered projects after 48 hours [d2]', async () => {
-    const procurer = await registerUser(app, 'p4@test.com', 'Procurer4');
-    const bidder = await registerUser(app, 'b4@test.com', 'Bidder4');
+    const procurer = await registerUser(app, outbox, 'p4@test.com', 'Procurer4');
+    const bidder = await registerUser(app, outbox, 'b4@test.com', 'Bidder4');
 
     const createRes = await app.request('/api/projects', {
       method: 'POST',
@@ -619,7 +676,7 @@ describe('SolveMarket full-stack API flows', () => {
   });
 
   it('enforces members_only vs public visibility and serves SEO sitemap & metadata for public projects', async () => {
-    const procurer = await registerUser(app, 'p5@test.com', 'Procurer5');
+    const procurer = await registerUser(app, outbox, 'p5@test.com', 'Procurer5');
 
     // Members-only project (default)
     const privRes = await app.request('/api/projects', {
@@ -692,5 +749,122 @@ describe('SolveMarket full-stack API flows', () => {
     const seoHtml = await seoRes.text();
     expect(seoHtml).toContain('application/ld+json');
     expect(seoHtml).toContain('Public Diamond CFB');
+  });
+
+  it('enforces 1 active bid per bidder, edit/withdraw, zip magic bytes, and password reset', async () => {
+    const procurer = await registerUser(app, outbox, 'p6@test.com', 'Procurer6');
+    const bidder = await registerUser(app, outbox, 'b6@test.com', 'Bidder6');
+
+    const createRes = await app.request('/api/projects', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${procurer.token}`,
+      },
+      body: JSON.stringify({
+        title: 'Guardrail Test CFB',
+        description: 'Testing 1-bid limit and zip magic bytes.',
+        acceptanceCriteria: 'Clean test pass.',
+        rewardAmountDollars: 3000,
+      }),
+    });
+    const { project } = (await createRes.json()) as { project: { id: string } };
+    await app.request(`/api/projects/${project.id}/publish`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${procurer.token}` },
+    });
+
+    // First bid succeeds
+    const b1 = await app.request(`/api/projects/${project.id}/bids`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bidder.token}`,
+      },
+      body: JSON.stringify({
+        demoType: 'live_url',
+        liveUrl: 'https://v1.vercel.app',
+        summary: 'Initial bid',
+      }),
+    });
+    expect(b1.status).toBe(201);
+    const { bid } = (await b1.json()) as { bid: { id: string } };
+
+    // Second bid by same bidder is rejected (409)
+    const b2 = await app.request(`/api/projects/${project.id}/bids`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bidder.token}`,
+      },
+      body: JSON.stringify({
+        demoType: 'live_url',
+        liveUrl: 'https://v2.vercel.app',
+        summary: 'Duplicate bid',
+      }),
+    });
+    expect(b2.status).toBe(409);
+
+    // Edit bid succeeds
+    const editRes = await app.request(`/api/projects/${project.id}/bids/${bid.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bidder.token}`,
+      },
+      body: JSON.stringify({ summary: 'Updated bid summary' }),
+    });
+    expect(editRes.status).toBe(200);
+
+    // Withdraw bid succeeds
+    const delRes = await app.request(`/api/projects/${project.id}/bids/${bid.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${bidder.token}` },
+    });
+    expect(delRes.status).toBe(200);
+
+    // Invalid .zip magic bytes rejected on upload
+    const badForm = new FormData();
+    badForm.append('purpose', 'deliverable_zip');
+    badForm.append('file', new File(['not a zip'], 'fake.zip', { type: 'application/zip' }));
+    const badUpload = await app.request('/api/storage/upload', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${bidder.token}` },
+      body: badForm,
+    });
+    expect(badUpload.status).toBe(400);
+
+    // Valid .zip magic bytes accepted
+    const goodForm = new FormData();
+    goodForm.append('purpose', 'deliverable_zip');
+    goodForm.append(
+      'file',
+      new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x00])], 'real.zip', {
+        type: 'application/zip',
+      }),
+    );
+    const goodUpload = await app.request('/api/storage/upload', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${bidder.token}` },
+      body: goodForm,
+    });
+    expect(goodUpload.status).toBe(201);
+
+    // Forgot password + reset password flow
+    await app.request('/api/auth/forgot-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'b6@test.com' }),
+    });
+    const resetEmail = outbox.sent[outbox.sent.length - 1];
+    const resetMatch = resetEmail?.text.match(/token=([a-f0-9]+)/);
+    expect(resetMatch?.[1]).toBeTruthy();
+
+    const resetRes = await app.request('/api/auth/reset-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: resetMatch![1], newPassword: 'NewPassword456!' }),
+    });
+    expect(resetRes.status).toBe(200);
   });
 });

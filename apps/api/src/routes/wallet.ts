@@ -10,13 +10,30 @@ import {
 import { notifications, users, walletTransactions } from '../db/schema.js';
 import { generateId } from '../lib/crypto.js';
 import { requireAuth } from '../middleware/auth.js';
+import { requireVerifiedEmail } from '../middleware/security.js';
 import type { AppEnv } from '../types.js';
 
 export const walletRoutes = new Hono<AppEnv>();
 
+function computeAvailableBalanceCents(
+  transactions: { amountCents: number; availableAt: string | null }[],
+  nowIso: string,
+): number {
+  let available = 0;
+  for (const tx of transactions) {
+    if (tx.amountCents < 0) {
+      available += tx.amountCents;
+    } else if (!tx.availableAt || tx.availableAt <= nowIso) {
+      available += tx.amountCents;
+    }
+  }
+  return Math.max(0, available);
+}
+
 walletRoutes.get('/wallet', requireAuth, async (c) => {
   const user = c.get('user')!;
   const db = c.get('db');
+  const nowIso = new Date().toISOString();
 
   const transactions = await db
     .select()
@@ -24,15 +41,20 @@ walletRoutes.get('/wallet', requireAuth, async (c) => {
     .where(eq(walletTransactions.userId, user.id))
     .orderBy(desc(walletTransactions.createdAt));
 
+  const availableBalanceCents = computeAvailableBalanceCents(transactions, nowIso);
+  const pendingClearanceCents = Math.max(0, user.virtualBalanceCents - availableBalanceCents);
+
   return c.json({
     virtualBalanceCents: user.virtualBalanceCents,
-    integerBalanceDollars: Math.floor(user.virtualBalanceCents / 100),
+    availableBalanceCents,
+    pendingClearanceCents,
+    integerBalanceDollars: Math.floor(availableBalanceCents / 100),
     currency: APP_CONFIG.DEFAULT_CURRENCY,
     transactions,
   });
 });
 
-walletRoutes.post('/wallet/cashout', requireAuth, async (c) => {
+walletRoutes.post('/wallet/cashout', requireAuth, requireVerifiedEmail, async (c) => {
   const body = await c.req.json();
   const parsed = cashoutSchema.safeParse(body);
   if (!parsed.success) {
@@ -45,8 +67,15 @@ walletRoutes.post('/wallet/cashout', requireAuth, async (c) => {
   const user = c.get('user')!;
   const db = c.get('db');
   const payment = c.get('payment');
+  const nowIso = new Date().toISOString();
 
-  const check = validateCashoutAmount(parsed.data.amountDollars, user.virtualBalanceCents);
+  const transactions = await db
+    .select({ amountCents: walletTransactions.amountCents, availableAt: walletTransactions.availableAt })
+    .from(walletTransactions)
+    .where(eq(walletTransactions.userId, user.id));
+
+  const availableBalanceCents = computeAvailableBalanceCents(transactions, nowIso);
+  const check = validateCashoutAmount(parsed.data.amountDollars, availableBalanceCents);
   if (!check.valid || !check.amountCents) {
     return c.json(
       { error: { code: ERROR_CODES.VALIDATION_ERROR, message: check.reason ?? 'Invalid cashout amount' } },

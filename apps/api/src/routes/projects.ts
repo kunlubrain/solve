@@ -6,6 +6,7 @@ import {
   calculateRewardSplit,
   computeAutoConfirmIso,
   computeBidderAlias,
+  computeClearanceIso,
   createBidSchema,
   createCommentSchema,
   createProjectSchema,
@@ -20,6 +21,7 @@ import {
   PROJECT_VISIBILITIES,
   publishProjectSchema,
   submitDeliverableSchema,
+  updateBidSchema,
   updateProjectSchema,
   WALLET_TX_TYPES,
 } from '@solve/shared';
@@ -35,6 +37,7 @@ import {
 } from '../db/schema.js';
 import { generateId } from '../lib/crypto.js';
 import { requireAuth } from '../middleware/auth.js';
+import { requireVerifiedEmail } from '../middleware/security.js';
 import { createNotification } from '../services/notifications.js';
 import { finalizeProjectAcceptance } from '../services/settlement.js';
 import { getProcurerStats } from '../services/stats.js';
@@ -84,6 +87,7 @@ projectRoutes.get('/projects', async (c) => {
         classEmoji: classInfo.emoji,
         classLabel: classInfo.label,
         hasEvalScript: p.hasEvalScript,
+        submissionDeadline: p.submissionDeadline,
         publishedAt: p.publishedAt,
         createdAt: p.createdAt,
         bidCount: countMap.get(p.id) ?? 0,
@@ -191,7 +195,7 @@ projectRoutes.get('/projects/mine/bidder', requireAuth, async (c) => {
   return c.json({ projects: items });
 });
 
-projectRoutes.post('/projects', requireAuth, async (c) => {
+projectRoutes.post('/projects', requireAuth, requireVerifiedEmail, async (c) => {
   const body = await c.req.json();
   const parsed = createProjectSchema.safeParse(body);
   if (!parsed.success) {
@@ -216,6 +220,7 @@ projectRoutes.post('/projects', requireAuth, async (c) => {
     currency: APP_CONFIG.DEFAULT_CURRENCY,
     status: PROJECT_STATUSES.DRAFT,
     visibility: parsed.data.visibility ?? PROJECT_VISIBILITIES.MEMBERS_ONLY,
+    submissionDeadline: parsed.data.submissionDeadline ?? null,
     evalDescription: parsed.data.evalDescription ?? null,
     hasEvalScript: parsed.data.hasEvalScript ?? false,
     targetGitRepo: parsed.data.targetGitRepo ?? null,
@@ -386,6 +391,10 @@ projectRoutes.patch('/projects/:id', requireAuth, async (c) => {
           : project.rewardAmountCents,
       visibility:
         parsed.data.visibility !== undefined ? parsed.data.visibility : project.visibility,
+      submissionDeadline:
+        parsed.data.submissionDeadline !== undefined
+          ? parsed.data.submissionDeadline
+          : project.submissionDeadline,
       evalDescription:
         parsed.data.evalDescription !== undefined ? parsed.data.evalDescription : project.evalDescription,
       hasEvalScript:
@@ -438,7 +447,7 @@ projectRoutes.delete('/projects/:id', requireAuth, async (c) => {
   return c.json({ deleted: true });
 });
 
-projectRoutes.post('/projects/:id/publish', requireAuth, async (c) => {
+projectRoutes.post('/projects/:id/publish', requireAuth, requireVerifiedEmail, async (c) => {
   const id = c.req.param('id');
   const user = c.get('user')!;
   const db = c.get('db');
@@ -558,7 +567,7 @@ projectRoutes.post('/projects/:id/comments', requireAuth, async (c) => {
   );
 });
 
-projectRoutes.post('/projects/:id/bids', requireAuth, async (c) => {
+projectRoutes.post('/projects/:id/bids', requireAuth, requireVerifiedEmail, async (c) => {
   const id = c.req.param('id');
   const user = c.get('user')!;
   const db = c.get('db');
@@ -575,6 +584,25 @@ projectRoutes.post('/projects/:id/bids', requireAuth, async (c) => {
     return c.json(
       { error: { code: ERROR_CODES.INVALID_STATE_TRANSITION, message: 'Project is not open for bids' } },
       400,
+    );
+  }
+  if (project.submissionDeadline && project.submissionDeadline < new Date().toISOString()) {
+    return c.json(
+      { error: { code: ERROR_CODES.DEADLINE_PASSED, message: 'Submission deadline has passed' } },
+      400,
+    );
+  }
+
+  // Enforce 1 active bid per bidder per project
+  const existingBid = await db
+    .select({ id: bids.id })
+    .from(bids)
+    .where(and(eq(bids.projectId, project.id), eq(bids.bidderId, user.id)))
+    .limit(1);
+  if (existingBid.length > 0) {
+    return c.json(
+      { error: { code: ERROR_CODES.CONFLICT, message: 'You already have an active bid on this project. Edit or withdraw it instead.' } },
+      409,
     );
   }
 
@@ -622,7 +650,89 @@ projectRoutes.post('/projects/:id/bids', requireAuth, async (c) => {
   );
 });
 
-projectRoutes.post('/projects/:id/accept-bid/:bidId', requireAuth, async (c) => {
+projectRoutes.patch('/projects/:id/bids/:bidId', requireAuth, requireVerifiedEmail, async (c) => {
+  const projectId = c.req.param('id');
+  const bidId = c.req.param('bidId');
+  const user = c.get('user')!;
+  const db = c.get('db');
+
+  const projectRows = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
+  const project = projectRows[0];
+  if (!project || project.status !== PROJECT_STATUSES.OPEN) {
+    return c.json({ error: { code: ERROR_CODES.INVALID_STATE_TRANSITION, message: 'Project is not open' } }, 400);
+  }
+  if (project.submissionDeadline && project.submissionDeadline < new Date().toISOString()) {
+    return c.json({ error: { code: ERROR_CODES.DEADLINE_PASSED, message: 'Submission deadline has passed' } }, 400);
+  }
+
+  const bidRows = await db
+    .select()
+    .from(bids)
+    .where(and(eq(bids.id, bidId), eq(bids.projectId, projectId)))
+    .limit(1);
+  const bid = bidRows[0];
+  if (!bid) {
+    return c.json({ error: { code: ERROR_CODES.NOT_FOUND, message: 'Bid not found' } }, 404);
+  }
+  if (bid.bidderId !== user.id) {
+    return c.json({ error: { code: ERROR_CODES.FORBIDDEN, message: 'Only the bidder can edit this bid' } }, 403);
+  }
+
+  const body = await c.req.json();
+  const parsed = updateBidSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      { error: { code: ERROR_CODES.VALIDATION_ERROR, message: parsed.error.issues[0]?.message ?? 'Invalid bid update' } },
+      400,
+    );
+  }
+
+  await db
+    .update(bids)
+    .set({
+      demoType: parsed.data.demoType ?? bid.demoType,
+      liveUrl: parsed.data.liveUrl !== undefined ? parsed.data.liveUrl : bid.liveUrl,
+      screenshotsJson:
+        parsed.data.screenshots !== undefined
+          ? JSON.stringify(parsed.data.screenshots)
+          : bid.screenshotsJson,
+      summary: parsed.data.summary ? parsed.data.summary.trim() : bid.summary,
+    })
+    .where(eq(bids.id, bid.id));
+
+  return c.json({ updated: true });
+});
+
+projectRoutes.delete('/projects/:id/bids/:bidId', requireAuth, requireVerifiedEmail, async (c) => {
+  const projectId = c.req.param('id');
+  const bidId = c.req.param('bidId');
+  const user = c.get('user')!;
+  const db = c.get('db');
+
+  const projectRows = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
+  const project = projectRows[0];
+  if (!project || project.status !== PROJECT_STATUSES.OPEN) {
+    return c.json({ error: { code: ERROR_CODES.INVALID_STATE_TRANSITION, message: 'Can only withdraw while project is open' } }, 400);
+  }
+
+  const bidRows = await db
+    .select()
+    .from(bids)
+    .where(and(eq(bids.id, bidId), eq(bids.projectId, projectId)))
+    .limit(1);
+  const bid = bidRows[0];
+  if (!bid) {
+    return c.json({ error: { code: ERROR_CODES.NOT_FOUND, message: 'Bid not found' } }, 404);
+  }
+  if (bid.bidderId !== user.id) {
+    return c.json({ error: { code: ERROR_CODES.FORBIDDEN, message: 'Only the bidder can withdraw this bid' } }, 403);
+  }
+
+  await db.delete(bids).where(eq(bids.id, bid.id));
+  return c.json({ withdrawn: true });
+});
+
+projectRoutes.post('/projects/:id/accept-bid/:bidId', requireAuth, requireVerifiedEmail, async (c) => {
   const projectId = c.req.param('id');
   const bidId = c.req.param('bidId');
   const user = c.get('user')!;
@@ -711,7 +821,7 @@ projectRoutes.post('/projects/:id/accept-bid/:bidId', requireAuth, async (c) => 
   });
 });
 
-projectRoutes.post('/projects/:id/null-acceptance', requireAuth, async (c) => {
+projectRoutes.post('/projects/:id/null-acceptance', requireAuth, requireVerifiedEmail, async (c) => {
   const projectId = c.req.param('id');
   const user = c.get('user')!;
   const db = c.get('db');
@@ -808,8 +918,9 @@ projectRoutes.post('/projects/:id/null-acceptance', requireAuth, async (c) => {
         projectId: project.id,
         type: WALLET_TX_TYPES.TIP_CREDIT,
         amountCents: split.bidderRewardCents,
-        description: `85% tip reward from "${project.title}"`,
+        description: `85% tip reward from "${project.title}" (5-day clearance)`,
         providerRef: charge.providerRef,
+        availableAt: computeClearanceIso(new Date(now)),
         createdAt: now,
       });
 
@@ -880,10 +991,10 @@ projectRoutes.post('/projects/:id/deliverable', requireAuth, async (c) => {
     bidId: winningBid.id,
     bidderId: user.id,
     deliveryMethod: parsed.data.deliveryMethod,
-    packageKey: parsed.data.packageKey ?? null,
-    packageFilename: parsed.data.packageFilename ?? null,
-    gitRepoUrl: parsed.data.gitRepoUrl ?? null,
-    gitCommitRef: parsed.data.gitCommitRef ?? null,
+    packageKey: parsed.data.packageKey,
+    packageFilename: parsed.data.packageFilename,
+    gitRepoUrl: null,
+    gitCommitRef: null,
     notes: parsed.data.notes ?? null,
     submittedAt: nowIso,
     confirmedAt: null,

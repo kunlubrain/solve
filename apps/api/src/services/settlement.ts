@@ -1,6 +1,7 @@
 import { and, eq, lte, sql } from 'drizzle-orm';
 import {
   calculateRewardSplit,
+  computeClearanceIso,
   formatCurrencyCents,
   NOTIFICATION_TYPES,
   PROJECT_STATUSES,
@@ -80,8 +81,9 @@ export async function finalizeProjectAcceptance(
     projectId: project.id,
     type: WALLET_TX_TYPES.REWARD_CREDIT,
     amountCents: split.bidderRewardCents,
-    description: `85% reward for project "${project.title}"`,
+    description: `85% reward for project "${project.title}" (5-day clearance)`,
     providerRef: null,
+    availableAt: computeClearanceIso(new Date(now)),
     createdAt: now,
   });
 

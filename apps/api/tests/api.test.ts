@@ -156,6 +156,15 @@ function createTestDb(): AppDatabase {
       data_base64 TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE audit_logs (
+      id TEXT PRIMARY KEY,
+      actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      action TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      metadata_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL
+    );
   `);
   return drizzle(sqlite, { schema }) as unknown as AppDatabase;
 }
@@ -434,6 +443,16 @@ describe('SolveMarket full-stack API flows', () => {
     expect(bidderSummary.bidderStats.projectsParticipated).toBe(1);
     expect(bidderSummary.bidderStats.projectsWon).toBe(1);
     expect(bidderSummary.bidderStats.totalPrizeWonCents).toBe(170000);
+
+    // Verify audit logs recorded
+    const auditRes = await app.request('/api/audit-logs/mine', {
+      headers: { Authorization: `Bearer ${procurer.token}` },
+    });
+    expect(auditRes.status).toBe(200);
+    const auditData = (await auditRes.json()) as { logs: { action: string }[] };
+    expect(auditData.logs.map((l) => l.action)).toContain('project.published');
+    expect(auditData.logs.map((l) => l.action)).toContain('bid.accepted');
+    expect(auditData.logs.map((l) => l.action)).toContain('deliverable.confirmed');
   });
 
   it('supports null acceptance with structured tips [p2][p2.1]', async () => {

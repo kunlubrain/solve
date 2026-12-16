@@ -41,6 +41,7 @@ import {
 import { generateId } from '../lib/crypto.js';
 import { requireAuth } from '../middleware/auth.js';
 import { requireVerifiedEmail } from '../middleware/security.js';
+import { AUDIT_ACTIONS, recordAuditLog } from '../services/audit.js';
 import { createNotification } from '../services/notifications.js';
 import { finalizeProjectAcceptance } from '../services/settlement.js';
 import { getProcurerStats } from '../services/stats.js';
@@ -455,6 +456,12 @@ projectRoutes.delete('/projects/:id', requireAuth, async (c) => {
 
   // Permanent wipe from database
   await db.delete(projects).where(eq(projects.id, project.id));
+  await recordAuditLog(db, {
+    actorId: user.id,
+    action: AUDIT_ACTIONS.PROJECT_DELETED,
+    entityType: 'project',
+    entityId: project.id,
+  });
   return c.json({ deleted: true });
 });
 
@@ -498,6 +505,13 @@ projectRoutes.post('/projects/:id/publish', requireAuth, requireVerifiedEmail, a
     .where(eq(projects.id, project.id));
 
   const updated = await db.select().from(projects).where(eq(projects.id, project.id)).limit(1);
+  await recordAuditLog(db, {
+    actorId: user.id,
+    action: AUDIT_ACTIONS.PROJECT_PUBLISHED,
+    entityType: 'project',
+    entityId: project.id,
+    metadata: { visibility },
+  });
   return c.json({ project: updated[0] });
 });
 
@@ -546,6 +560,14 @@ projectRoutes.patch('/projects/:id/deadline', requireAuth, requireVerifiedEmail,
     })
     .where(eq(projects.id, project.id));
 
+  await recordAuditLog(db, {
+    actorId: user.id,
+    action: AUDIT_ACTIONS.PROJECT_DEADLINE_UPDATED,
+    entityType: 'project',
+    entityId: project.id,
+    metadata: { submissionDeadline: parsed.data.submissionDeadline },
+  });
+
   return c.json({ submissionDeadline: parsed.data.submissionDeadline });
 });
 
@@ -576,6 +598,12 @@ projectRoutes.post('/projects/:id/terminate', requireAuth, async (c) => {
     .where(eq(projects.id, project.id));
 
   const updated = await db.select().from(projects).where(eq(projects.id, project.id)).limit(1);
+  await recordAuditLog(db, {
+    actorId: user.id,
+    action: AUDIT_ACTIONS.PROJECT_TERMINATED,
+    entityType: 'project',
+    entityId: project.id,
+  });
   return c.json({ project: updated[0] });
 });
 
@@ -905,6 +933,14 @@ projectRoutes.post('/projects/:id/accept-bid/:bidId', requireAuth, requireVerifi
     { email: c.get('email'), appOrigin: c.get('config').appOrigin },
   );
 
+  await recordAuditLog(db, {
+    actorId: user.id,
+    action: AUDIT_ACTIONS.BID_ACCEPTED,
+    entityType: 'project',
+    entityId: project.id,
+    metadata: { bidId: winningBid.id, amountCents: project.rewardAmountCents },
+  });
+
   return c.json({
     status: PROJECT_STATUSES.PENDING_DELIVERY,
     paymentRef: charge.providerRef,
@@ -1114,6 +1150,14 @@ projectRoutes.post('/projects/:id/deliverable', requireAuth, async (c) => {
     },
     { email: c.get('email'), appOrigin: c.get('config').appOrigin },
   );
+
+  await recordAuditLog(db, {
+    actorId: user.id,
+    action: AUDIT_ACTIONS.DELIVERABLE_SUBMITTED,
+    entityType: 'project',
+    entityId: project.id,
+    metadata: { deliverableId, packageFilename: parsed.data.packageFilename },
+  });
 
   return c.json({
     status: PROJECT_STATUSES.DELIVERED,

@@ -7,10 +7,11 @@ import {
   validateCashoutAmount,
   WALLET_TX_TYPES,
 } from '@solve/shared';
-import { notifications, users, walletTransactions } from '../db/schema.js';
+import { auditLogs, notifications, users, walletTransactions } from '../db/schema.js';
 import { generateId } from '../lib/crypto.js';
 import { requireAuth } from '../middleware/auth.js';
 import { requireVerifiedEmail } from '../middleware/security.js';
+import { AUDIT_ACTIONS, recordAuditLog } from '../services/audit.js';
 import type { AppEnv } from '../types.js';
 
 export const walletRoutes = new Hono<AppEnv>();
@@ -116,11 +117,31 @@ walletRoutes.post('/wallet/cashout', requireAuth, requireVerifiedEmail, async (c
     .where(eq(users.id, user.id))
     .limit(1);
 
+  await recordAuditLog(db, {
+    actorId: user.id,
+    action: AUDIT_ACTIONS.WALLET_CASHOUT,
+    entityType: 'wallet',
+    entityId: user.id,
+    metadata: { amountCents: check.amountCents, payoutRef: payout.payoutRef },
+  });
+
   return c.json({
     payoutRef: payout.payoutRef,
     amountCents: check.amountCents,
     virtualBalanceCents: updatedUserRows[0]?.virtualBalanceCents ?? 0,
   });
+});
+
+walletRoutes.get('/audit-logs/mine', requireAuth, async (c) => {
+  const user = c.get('user')!;
+  const db = c.get('db');
+  const logs = await db
+    .select()
+    .from(auditLogs)
+    .where(eq(auditLogs.actorId, user.id))
+    .orderBy(desc(auditLogs.createdAt))
+    .limit(100);
+  return c.json({ logs });
 });
 
 walletRoutes.get('/notifications', requireAuth, async (c) => {

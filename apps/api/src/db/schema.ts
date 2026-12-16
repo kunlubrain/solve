@@ -188,3 +188,13 @@ export const storedObjects = sqliteTable('stored_objects', {
   dataBase64: text('data_base64').notNull(),
   createdAt: text('created_at').notNull(),
 });
+
+export const auditLogs = sqliteTable('audit_logs', {
+  id: text('id').primaryKey(),
+  actorId: text('actor_id').references(() => users.id, { onDelete: 'set null' }),
+  action: text('action').notNull(),
+  entityType: text('entity_type').notNull(),
+  entityId: text('entity_id').notNull(),
+  metadataJson: text('metadata_json').notNull().default('{}'),
+  createdAt: text('created_at').notNull(),
+});

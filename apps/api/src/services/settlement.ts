@@ -16,6 +16,7 @@ import {
   walletTransactions,
 } from '../db/schema.js';
 import { generateId } from '../lib/crypto.js';
+import { AUDIT_ACTIONS, recordAuditLog } from './audit.js';
 import { createNotification, type NotificationEmailContext } from './notifications.js';
 
 /**
@@ -100,6 +101,16 @@ export async function finalizeProjectAcceptance(
     },
     options.emailCtx,
   );
+
+  await recordAuditLog(db, {
+    actorId: options.isAutoConfirm ? null : project.procurerId,
+    action: options.isAutoConfirm
+      ? AUDIT_ACTIONS.PROJECT_AUTO_CONFIRMED
+      : AUDIT_ACTIONS.DELIVERABLE_CONFIRMED,
+    entityType: 'project',
+    entityId: project.id,
+    metadata: { bidderId: winningBid.bidderId, rewardCents: split.bidderRewardCents },
+  });
 
   return {
     bidderId: winningBid.bidderId,

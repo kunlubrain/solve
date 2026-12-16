@@ -25,6 +25,7 @@ import {
 } from '../db/schema.js';
 import { generateId, generateRandomToken, sha256Hex } from '../lib/crypto.js';
 import { requireAuth } from '../middleware/auth.js';
+import { AUDIT_ACTIONS, recordAuditLog } from '../services/audit.js';
 import { createNotification } from '../services/notifications.js';
 import { finalizeProjectAcceptance } from '../services/settlement.js';
 import type { AppEnv } from '../types.js';
@@ -103,6 +104,14 @@ disputeRoutes.post('/projects/:id/dispute', requireAuth, async (c) => {
     },
     { email: c.get('email'), appOrigin: c.get('config').appOrigin },
   );
+
+  await recordAuditLog(db, {
+    actorId: user.id,
+    action: AUDIT_ACTIONS.DISPUTE_OPENED,
+    entityType: 'dispute',
+    entityId: disputeId,
+    metadata: { projectId: project.id },
+  });
 
   return c.json({ disputeId }, 201);
 });
@@ -350,6 +359,14 @@ disputeRoutes.post('/disputes/:id/escalate', requireAuth, async (c) => {
     title: 'Dispute Escalated to Tech Expert',
     body: `Tech Expert (${config.expertEmail}) has been notified to investigate Project ${dispute.projectId}.`,
     linkPath: `/disputes/${dispute.id}`,
+  });
+
+  await recordAuditLog(db, {
+    actorId: user.id,
+    action: AUDIT_ACTIONS.DISPUTE_ESCALATED,
+    entityType: 'dispute',
+    entityId: dispute.id,
+    metadata: { expertEmail: config.expertEmail },
   });
 
   return c.json({

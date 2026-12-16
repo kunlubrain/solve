@@ -11,11 +11,14 @@ interface WalletTransaction {
   amountCents: number;
   description: string;
   providerRef: string | null;
+  availableAt: string | null;
   createdAt: string;
 }
 
 interface WalletResponse {
   virtualBalanceCents: number;
+  availableBalanceCents: number;
+  pendingClearanceCents: number;
   integerBalanceDollars: number;
   currency: string;
   transactions: WalletTransaction[];
@@ -46,7 +49,7 @@ export function BalancePage() {
     setSuccess(null);
 
     const parsedAmount = Number(amountDollars);
-    const check = validateCashoutAmount(parsedAmount, wallet.virtualBalanceCents);
+    const check = validateCashoutAmount(parsedAmount, wallet.availableBalanceCents);
     if (!check.valid) {
       setError(check.reason ?? 'Invalid cashout amount');
       return;
@@ -88,16 +91,27 @@ export function BalancePage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="card p-6 space-y-2 bg-gradient-to-br from-white to-emerald-50/50">
+        <div className="card p-6 space-y-3 bg-gradient-to-br from-white to-emerald-50/50">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-muted">
             <Wallet className="h-4 w-4 text-emerald-600" />
-            Virtual Balance
+            Available to Cash Out
           </div>
           <div className="font-mono text-3xl font-bold text-ink">
-            {formatCurrencyCents(wallet.virtualBalanceCents, wallet.currency)}
+            {formatCurrencyCents(wallet.availableBalanceCents, wallet.currency)}
           </div>
-          <div className="text-xs text-ink-secondary">
-            Integer balance: <span className="font-mono font-semibold">${wallet.integerBalanceDollars}</span>
+          <div className="text-xs text-ink-secondary space-y-1">
+            <div>
+              Integer available: <span className="font-mono font-semibold">${wallet.integerBalanceDollars}</span>
+            </div>
+            <div>
+              Pending 5-day clearance:{' '}
+              <span className="font-mono font-medium text-amber-700">
+                {formatCurrencyCents(wallet.pendingClearanceCents, wallet.currency)}
+              </span>
+            </div>
+            <div>
+              Total balance: <span className="font-mono">{formatCurrencyCents(wallet.virtualBalanceCents, wallet.currency)}</span>
+            </div>
           </div>
         </div>
 
@@ -183,6 +197,7 @@ export function BalancePage() {
                       <div className="font-medium text-ink">{tx.description}</div>
                       <div className="text-xs text-ink-muted">
                         {new Date(tx.createdAt).toLocaleString()}
+                        {tx.availableAt ? ` · Clears ${new Date(tx.availableAt).toLocaleDateString()}` : ''}
                         {tx.providerRef ? ` · ${tx.providerRef}` : ''}
                       </div>
                     </div>

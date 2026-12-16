@@ -16,7 +16,7 @@ import {
   walletTransactions,
 } from '../db/schema.js';
 import { generateId } from '../lib/crypto.js';
-import { createNotification } from './notifications.js';
+import { createNotification, type NotificationEmailContext } from './notifications.js';
 
 /**
  * Finalizes a project into 'Accepted' status, confirms the deliverable,
@@ -26,7 +26,7 @@ import { createNotification } from './notifications.js';
 export async function finalizeProjectAcceptance(
   db: AppDatabase,
   projectId: string,
-  options: { isAutoConfirm?: boolean } = {},
+  options: { isAutoConfirm?: boolean; emailCtx?: NotificationEmailContext } = {},
 ): Promise<{ bidderId: string; rewardCents: number }> {
   const projectRows = await db
     .select()
@@ -87,15 +87,19 @@ export async function finalizeProjectAcceptance(
     createdAt: now,
   });
 
-  await createNotification(db, {
-    userId: winningBid.bidderId,
-    type: options.isAutoConfirm
-      ? NOTIFICATION_TYPES.PROJECT_AUTO_CONFIRMED
-      : NOTIFICATION_TYPES.REWARD_CREDITED,
-    title: options.isAutoConfirm ? 'Deliverable Auto-Confirmed (48h)' : 'Deliverable Accepted & Reward Paid',
-    body: `${formatCurrencyCents(split.bidderRewardCents, project.currency)} has been added to your virtual balance for "${project.title}".`,
-    linkPath: `/projects/${project.id}`,
-  });
+  await createNotification(
+    db,
+    {
+      userId: winningBid.bidderId,
+      type: options.isAutoConfirm
+        ? NOTIFICATION_TYPES.PROJECT_AUTO_CONFIRMED
+        : NOTIFICATION_TYPES.REWARD_CREDITED,
+      title: options.isAutoConfirm ? 'Deliverable Auto-Confirmed (48h)' : 'Deliverable Accepted & Reward Paid',
+      body: `${formatCurrencyCents(split.bidderRewardCents, project.currency)} has been added to your virtual balance for "${project.title}".`,
+      linkPath: `/projects/${project.id}`,
+    },
+    options.emailCtx,
+  );
 
   return {
     bidderId: winningBid.bidderId,
@@ -110,6 +114,7 @@ export async function finalizeProjectAcceptance(
 export async function processDueAutoConfirmations(
   db: AppDatabase,
   nowIso: string = new Date().toISOString(),
+  emailCtx?: NotificationEmailContext,
 ): Promise<number> {
   const dueProjects = await db
     .select({ id: projects.id })
@@ -123,7 +128,7 @@ export async function processDueAutoConfirmations(
 
   let confirmedCount = 0;
   for (const item of dueProjects) {
-    await finalizeProjectAcceptance(db, item.id, { isAutoConfirm: true });
+    await finalizeProjectAcceptance(db, item.id, { isAutoConfirm: true, emailCtx });
     confirmedCount += 1;
   }
   return confirmedCount;

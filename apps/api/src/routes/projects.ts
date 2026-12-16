@@ -842,13 +842,17 @@ projectRoutes.post('/projects/:id/accept-bid/:bidId', requireAuth, requireVerifi
     })
     .where(eq(projects.id, project.id));
 
-  await createNotification(db, {
-    userId: winningBid.bidderId,
-    type: NOTIFICATION_TYPES.BID_WON,
-    title: 'Your Bid Was Selected!',
-    body: `You won "${project.title}". Please deliver the full work package or git repository push.`,
-    linkPath: `/projects/${project.id}`,
-  });
+  await createNotification(
+    db,
+    {
+      userId: winningBid.bidderId,
+      type: NOTIFICATION_TYPES.BID_WON,
+      title: 'Your Bid Was Selected!',
+      body: `You won "${project.title}". Please deliver the full .zip work package.`,
+      linkPath: `/projects/${project.id}`,
+    },
+    { email: c.get('email'), appOrigin: c.get('config').appOrigin },
+  );
 
   return c.json({
     status: PROJECT_STATUSES.PENDING_DELIVERY,
@@ -959,13 +963,17 @@ projectRoutes.post('/projects/:id/null-acceptance', requireAuth, requireVerified
         createdAt: now,
       });
 
-      await createNotification(db, {
-        userId: tip.bid.bidderId,
-        type: NOTIFICATION_TYPES.TIP_CREDITED,
-        title: 'You Received a Tip!',
-        body: `Procurer closed "${project.title}" with a tip. ${formatCurrencyCents(split.bidderRewardCents, project.currency)} was added to your virtual balance.`,
-        linkPath: `/projects/${project.id}`,
-      });
+      await createNotification(
+        db,
+        {
+          userId: tip.bid.bidderId,
+          type: NOTIFICATION_TYPES.TIP_CREDITED,
+          title: 'You Received a Tip!',
+          body: `Procurer closed "${project.title}" with a tip. ${formatCurrencyCents(split.bidderRewardCents, project.currency)} was added to your virtual balance.`,
+          linkPath: `/projects/${project.id}`,
+        },
+        { email: c.get('email'), appOrigin: c.get('config').appOrigin },
+      );
     }
   }
 
@@ -1044,13 +1052,17 @@ projectRoutes.post('/projects/:id/deliverable', requireAuth, async (c) => {
     })
     .where(eq(projects.id, project.id));
 
-  await createNotification(db, {
-    userId: project.procurerId,
-    type: NOTIFICATION_TYPES.DELIVERABLE_SUBMITTED,
-    title: 'Final Deliverable Received',
-    body: `The winning bidder submitted the full deliverable for "${project.title}". Confirm within 48 hours or raise a dispute if it does not match the demo.`,
-    linkPath: `/projects/${project.id}`,
-  });
+  await createNotification(
+    db,
+    {
+      userId: project.procurerId,
+      type: NOTIFICATION_TYPES.DELIVERABLE_SUBMITTED,
+      title: 'Final Deliverable Received',
+      body: `The winning bidder submitted the full deliverable for "${project.title}". Confirm within 48 hours or raise a dispute if it does not match the demo.`,
+      linkPath: `/projects/${project.id}`,
+    },
+    { email: c.get('email'), appOrigin: c.get('config').appOrigin },
+  );
 
   return c.json({
     status: PROJECT_STATUSES.DELIVERED,
@@ -1079,7 +1091,9 @@ projectRoutes.post('/projects/:id/confirm-deliverable', requireAuth, async (c) =
     );
   }
 
-  const result = await finalizeProjectAcceptance(db, project.id);
+  const result = await finalizeProjectAcceptance(db, project.id, {
+    emailCtx: { email: c.get('email'), appOrigin: c.get('config').appOrigin },
+  });
   return c.json({
     status: PROJECT_STATUSES.ACCEPTED,
     rewardCents: result.rewardCents,

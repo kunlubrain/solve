@@ -92,13 +92,17 @@ disputeRoutes.post('/projects/:id/dispute', requireAuth, async (c) => {
     })
     .where(eq(projects.id, project.id));
 
-  await createNotification(db, {
-    userId: winningBid.bidderId,
-    type: NOTIFICATION_TYPES.DISPUTE_OPENED,
-    title: 'Dispute Opened on Deliverable',
-    body: `Procurer opened a dispute for "${project.title}". Please join the dispute thread to resolve any technical issues.`,
-    linkPath: `/disputes/${disputeId}`,
-  });
+  await createNotification(
+    db,
+    {
+      userId: winningBid.bidderId,
+      type: NOTIFICATION_TYPES.DISPUTE_OPENED,
+      title: 'Dispute Opened on Deliverable',
+      body: `Procurer opened a dispute for "${project.title}". Please join the dispute thread to resolve any technical issues.`,
+      linkPath: `/disputes/${disputeId}`,
+    },
+    { email: c.get('email'), appOrigin: c.get('config').appOrigin },
+  );
 
   return c.json({ disputeId }, 201);
 });
@@ -259,7 +263,9 @@ disputeRoutes.post('/disputes/:id/resolve-by-procurer', requireAuth, async (c) =
     })
     .where(eq(disputes.id, dispute.id));
 
-  await finalizeProjectAcceptance(db, dispute.projectId);
+  await finalizeProjectAcceptance(db, dispute.projectId, {
+    emailCtx: { email: c.get('email'), appOrigin: c.get('config').appOrigin },
+  });
   return c.json({ status: DISPUTE_STATUSES.RESOLVED_BIDDER_WIN });
 });
 

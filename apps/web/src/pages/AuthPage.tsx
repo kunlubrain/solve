@@ -2,30 +2,40 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { USER_ROLES } from '@solve/shared';
 import { useAuth } from '../context/AuthContext';
+import { apiRequest } from '../lib/api';
 
 export function AuthPage() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [role, setRole] = useState<string>(USER_ROLES.BOTH);
   const [bio, setBio] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setInfo(null);
     setSubmitting(true);
     try {
-      if (mode === 'login') {
+      if (mode === 'forgot') {
+        await apiRequest('/auth/forgot-password', {
+          method: 'POST',
+          body: JSON.stringify({ email }),
+        });
+        setInfo('If an account exists for that email, a password reset link has been sent.');
+      } else if (mode === 'login') {
         await login(email, password);
+        navigate('/open-projects');
       } else {
         await register({ email, password, displayName, role, bio: bio || undefined });
+        navigate('/open-projects');
       }
-      navigate('/');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed');
     } finally {
@@ -79,6 +89,11 @@ export function AuthPage() {
             {error}
           </div>
         )}
+        {info && (
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-700">
+            {info}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === 'register' && (
@@ -122,18 +137,35 @@ export function AuthPage() {
             />
           </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-ink-secondary">Password</label>
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimum 8 characters"
-              className="input-field"
-            />
-          </div>
+          {mode !== 'forgot' && (
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="block text-xs font-medium text-ink-secondary">Password</label>
+                {mode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('forgot');
+                      setError(null);
+                      setInfo(null);
+                    }}
+                    className="text-xs text-brand-600 hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Minimum 8 characters"
+                className="input-field"
+              />
+            </div>
+          )}
 
           {mode === 'register' && (
             <div>
@@ -149,8 +181,23 @@ export function AuthPage() {
           )}
 
           <button type="submit" disabled={submitting} className="btn-primary w-full py-2.5">
-            {submitting ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Account'}
+            {submitting
+              ? 'Please wait...'
+              : mode === 'forgot'
+                ? 'Send Reset Link'
+                : mode === 'login'
+                  ? 'Sign In'
+                  : 'Create Account'}
           </button>
+          {mode === 'forgot' && (
+            <button
+              type="button"
+              onClick={() => setMode('login')}
+              className="btn-secondary w-full"
+            >
+              Back to Sign In
+            </button>
+          )}
         </form>
       </div>
     </div>

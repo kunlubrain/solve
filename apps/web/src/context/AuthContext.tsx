@@ -4,6 +4,7 @@ import { apiRequest, getAuthToken, setAuthToken } from '../lib/api';
 export interface UserProfile {
   id: string;
   email: string;
+  emailVerified: boolean;
   displayName: string;
   role: string;
   bio: string | null;

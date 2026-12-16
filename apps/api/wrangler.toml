@@ -1,0 +1,24 @@
+name = "solve-api"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+EXPERT_EMAIL = "hi@shugic.com"
+APP_ORIGIN = "http://localhost:5173"
+
+# Configure D1 database ID after `wrangler d1 create solve-db`
+[[d1_databases]]
+binding = "DB"
+database_name = "solve-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "drizzle"
+
+# Configure R2 bucket after `wrangler r2 bucket create solve-storage`
+[[r2_buckets]]
+binding = "STORAGE"
+bucket_name = "solve-storage"
+
+# Hourly cron to auto-confirm deliverables after 48 hours [d2]
+[triggers]
+crons = ["0 * * * *"]

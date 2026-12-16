@@ -3,6 +3,10 @@ import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 export const users = sqliteTable('users', {
   id: text('id').primaryKey(),
   email: text('email').notNull().unique(),
+  emailVerified: integer('email_verified', { mode: 'boolean' }).notNull().default(false),
+  emailVerificationTokenHash: text('email_verification_token_hash'),
+  passwordResetTokenHash: text('password_reset_token_hash'),
+  passwordResetExpiresAt: text('password_reset_expires_at'),
   passwordHash: text('password_hash').notNull(),
   displayName: text('display_name').notNull(),
   role: text('role').notNull(),
@@ -34,6 +38,7 @@ export const projects = sqliteTable('projects', {
   currency: text('currency').notNull(),
   status: text('status').notNull(),
   visibility: text('visibility').notNull().default('members_only'),
+  submissionDeadline: text('submission_deadline'),
   evalDescription: text('eval_description'),
   hasEvalScript: integer('has_eval_script', { mode: 'boolean' }).notNull().default(false),
   targetGitRepo: text('target_git_repo'),
@@ -157,6 +162,7 @@ export const walletTransactions = sqliteTable('wallet_transactions', {
   amountCents: integer('amount_cents').notNull(),
   description: text('description').notNull(),
   providerRef: text('provider_ref'),
+  availableAt: text('available_at'),
   createdAt: text('created_at').notNull(),
 });
 

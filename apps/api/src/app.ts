@@ -4,6 +4,7 @@ import { ERROR_CODES } from '@solve/shared';
 import { getRuntimeConfig } from './config/env.js';
 import { createD1Database, type AppDatabase } from './db/client.js';
 import { authMiddleware } from './middleware/auth.js';
+import { rateLimitMiddleware, turnstileMiddleware } from './middleware/security.js';
 import { authRoutes } from './routes/auth.js';
 import { disputeRoutes } from './routes/disputes.js';
 import { projectRoutes } from './routes/projects.js';
@@ -39,7 +40,13 @@ export function createApp(overrides: AppOverrides = {}) {
     const runtimeConfig = overrides.config ?? getRuntimeConfig(c.env ?? {});
     const db = overrides.db ?? createD1Database(c.env.DB);
     const storage = overrides.storage ?? createStorageService(db, c.env?.STORAGE);
-    const payment = overrides.payment ?? createPaymentProvider(runtimeConfig.stripeSecretKey);
+    const payment =
+      overrides.payment ??
+      createPaymentProvider(
+        runtimeConfig.airwallexClientId,
+        runtimeConfig.airwallexApiKey,
+        runtimeConfig.airwallexEnv,
+      );
     const email = overrides.email ?? createEmailService(runtimeConfig.resendApiKey, runtimeConfig.emailFrom);
 
     c.set('config', runtimeConfig);
@@ -51,6 +58,20 @@ export function createApp(overrides: AppOverrides = {}) {
   });
 
   app.use('/api/*', authMiddleware);
+  app.use(
+    '/api/auth/*',
+    rateLimitMiddleware({ keyPrefix: 'auth', maxRequests: 60, windowMs: 60_000 }),
+  );
+  app.use(
+    '/api/projects/:id/bids',
+    rateLimitMiddleware({ keyPrefix: 'bids', maxRequests: 30, windowMs: 60_000 }),
+  );
+  app.use(
+    '/api/storage/upload',
+    rateLimitMiddleware({ keyPrefix: 'upload', maxRequests: 30, windowMs: 60_000 }),
+  );
+  app.use('/api/auth/register', turnstileMiddleware);
+  app.use('/api/auth/forgot-password', turnstileMiddleware);
 
   app.get('/api/health', (c) => {
     return c.json({ ok: true, service: 'solve-api' });

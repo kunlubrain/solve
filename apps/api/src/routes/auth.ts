@@ -3,9 +3,12 @@ import { Hono } from 'hono';
 import {
   APP_CONFIG,
   ERROR_CODES,
+  forgotPasswordSchema,
   loginSchema,
   registerSchema,
+  resetPasswordSchema,
   updateProfileSchema,
+  verifyEmailSchema,
 } from '@solve/shared';
 import { sessions, users } from '../db/schema.js';
 import {
@@ -50,10 +53,18 @@ authRoutes.post('/register', async (c) => {
   const userId = generateId();
   const now = new Date().toISOString();
   const passwordHash = await hashPassword(parsed.data.password);
+  const rawVerifyToken = generateRandomToken(24);
+  const verifyTokenHash = await sha256Hex(rawVerifyToken);
+  const config = c.get('config');
+  const emailSvc = c.get('email');
 
   await db.insert(users).values({
     id: userId,
     email: normalizedEmail,
+    emailVerified: false,
+    emailVerificationTokenHash: verifyTokenHash,
+    passwordResetTokenHash: null,
+    passwordResetExpiresAt: null,
     passwordHash,
     displayName: parsed.data.displayName.trim(),
     role: parsed.data.role,
@@ -61,6 +72,12 @@ authRoutes.post('/register', async (c) => {
     virtualBalanceCents: 0,
     disputesCount: 0,
     createdAt: now,
+  });
+
+  await emailSvc.send({
+    to: normalizedEmail,
+    subject: `[${APP_CONFIG.APP_NAME}] Verify your email address`,
+    text: `Welcome to ${APP_CONFIG.APP_NAME}! Verify your email by visiting: ${config.appOrigin}/verify-email?token=${rawVerifyToken}`,
   });
 
   const rawToken = generateRandomToken();
@@ -81,6 +98,7 @@ authRoutes.post('/register', async (c) => {
       user: {
         id: userId,
         email: normalizedEmail,
+        emailVerified: false,
         displayName: parsed.data.displayName.trim(),
         role: parsed.data.role,
         bio: parsed.data.bio ?? null,
@@ -137,6 +155,7 @@ authRoutes.post('/login', async (c) => {
     user: {
       id: user.id,
       email: user.email,
+      emailVerified: user.emailVerified,
       displayName: user.displayName,
       role: user.role,
       bio: user.bio,
@@ -145,6 +164,161 @@ authRoutes.post('/login', async (c) => {
       createdAt: user.createdAt,
     },
   });
+});
+
+authRoutes.post('/verify-email', async (c) => {
+  const body = await c.req.json();
+  const parsed = verifyEmailSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      { error: { code: ERROR_CODES.VALIDATION_ERROR, message: 'Valid verification token required' } },
+      400,
+    );
+  }
+
+  const db = c.get('db');
+  const tokenHash = await sha256Hex(parsed.data.token);
+  const rows = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.emailVerificationTokenHash, tokenHash))
+    .limit(1);
+
+  const user = rows[0];
+  if (!user) {
+    return c.json(
+      { error: { code: ERROR_CODES.NOT_FOUND, message: 'Invalid or expired verification token' } },
+      404,
+    );
+  }
+
+  await db
+    .update(users)
+    .set({ emailVerified: true, emailVerificationTokenHash: null })
+    .where(eq(users.id, user.id));
+
+  return c.json({ verified: true });
+});
+
+authRoutes.post('/resend-verification', requireAuth, async (c) => {
+  const user = c.get('user')!;
+  if (user.emailVerified) {
+    return c.json({ verified: true });
+  }
+  const db = c.get('db');
+  const config = c.get('config');
+  const emailSvc = c.get('email');
+
+  const rawVerifyToken = generateRandomToken(24);
+  const verifyTokenHash = await sha256Hex(rawVerifyToken);
+
+  await db
+    .update(users)
+    .set({ emailVerificationTokenHash: verifyTokenHash })
+    .where(eq(users.id, user.id));
+
+  await emailSvc.send({
+    to: user.email,
+    subject: `[${APP_CONFIG.APP_NAME}] Verify your email address`,
+    text: `Verify your email by visiting: ${config.appOrigin}/verify-email?token=${rawVerifyToken}`,
+  });
+
+  return c.json({ sent: true });
+});
+
+authRoutes.post('/forgot-password', async (c) => {
+  const body = await c.req.json();
+  const parsed = forgotPasswordSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      { error: { code: ERROR_CODES.VALIDATION_ERROR, message: 'Valid email required' } },
+      400,
+    );
+  }
+
+  const db = c.get('db');
+  const config = c.get('config');
+  const emailSvc = c.get('email');
+  const normalizedEmail = parsed.data.email.trim().toLowerCase();
+
+  const rows = await db
+    .select({ id: users.id, email: users.email })
+    .from(users)
+    .where(eq(users.email, normalizedEmail))
+    .limit(1);
+
+  const user = rows[0];
+  if (user) {
+    const rawResetToken = generateRandomToken(24);
+    const resetTokenHash = await sha256Hex(rawResetToken);
+    const expiresAt = new Date(
+      Date.now() + APP_CONFIG.PASSWORD_RESET_TTL_MINUTES * 60 * 1000,
+    ).toISOString();
+
+    await db
+      .update(users)
+      .set({
+        passwordResetTokenHash: resetTokenHash,
+        passwordResetExpiresAt: expiresAt,
+      })
+      .where(eq(users.id, user.id));
+
+    await emailSvc.send({
+      to: user.email,
+      subject: `[${APP_CONFIG.APP_NAME}] Reset your password`,
+      text: `Reset your password within ${APP_CONFIG.PASSWORD_RESET_TTL_MINUTES} minutes: ${config.appOrigin}/reset-password?token=${rawResetToken}`,
+    });
+  }
+
+  // Always return 200 to avoid email enumeration
+  return c.json({ ok: true });
+});
+
+authRoutes.post('/reset-password', async (c) => {
+  const body = await c.req.json();
+  const parsed = resetPasswordSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      { error: { code: ERROR_CODES.VALIDATION_ERROR, message: parsed.error.issues[0]?.message ?? 'Invalid input' } },
+      400,
+    );
+  }
+
+  const db = c.get('db');
+  const tokenHash = await sha256Hex(parsed.data.token);
+  const rows = await db
+    .select({
+      id: users.id,
+      passwordResetExpiresAt: users.passwordResetExpiresAt,
+    })
+    .from(users)
+    .where(eq(users.passwordResetTokenHash, tokenHash))
+    .limit(1);
+
+  const user = rows[0];
+  if (
+    !user ||
+    !user.passwordResetExpiresAt ||
+    user.passwordResetExpiresAt < new Date().toISOString()
+  ) {
+    return c.json(
+      { error: { code: ERROR_CODES.NOT_FOUND, message: 'Invalid or expired password reset token' } },
+      404,
+    );
+  }
+
+  const newHash = await hashPassword(parsed.data.newPassword);
+  await db
+    .update(users)
+    .set({
+      passwordHash: newHash,
+      passwordResetTokenHash: null,
+      passwordResetExpiresAt: null,
+    })
+    .where(eq(users.id, user.id));
+
+  await db.delete(sessions).where(eq(sessions.userId, user.id));
+  return c.json({ reset: true });
 });
 
 authRoutes.post('/logout', requireAuth, async (c) => {

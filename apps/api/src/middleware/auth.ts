@@ -28,6 +28,7 @@ export const authMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
     .select({
       id: users.id,
       email: users.email,
+      emailVerified: users.emailVerified,
       displayName: users.displayName,
       role: users.role,
       bio: users.bio,
